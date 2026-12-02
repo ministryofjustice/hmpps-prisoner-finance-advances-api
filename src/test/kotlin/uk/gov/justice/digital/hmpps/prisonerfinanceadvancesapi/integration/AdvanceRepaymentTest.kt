@@ -13,10 +13,12 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wirem
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
@@ -157,6 +159,68 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
     val responseAdvance = prisonerAdvances.content[0]
     assertThat(responseAdvance.id).isEqualTo(advanceCreated.id)
     assertThat(responseAdvance.status).isEqualTo(AdvanceStatus.REPAID)
+  }
+
+  @Test
+  fun `should refund an advance repayment if postingtype is CR`() {
+
+    val advanceCreated = this.integrationTestHelpers.createAdvance(
+      prisonNumber = prisonerNumber,
+      legacyPaymentProfileId = 123,
+      legacyInformationNumber = "1234",
+      amount = 100,
+      prisonId = prisonId,
+      repaymentAmount = 10,
+      status = AdvanceStatus.ACTIVE,
+      prisonerSubAccountId = prisonerSubAccountId,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonParentAccountId = prisonParentAccountId,
+      prisonerParentAccountId = prisonerParentAccountId,
+    )
+
+    val repaymentResponse = this.integrationTestHelpers.repayAdvance(
+      advanceId = advanceCreated.id,
+      repaymentAmount = 10,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonerSubAccountId = prisonerSubAccountId,
+      )
+
+    val advanceBalanceResponseBeforeRefund = this.integrationTestHelpers.getBalance(advanceCreated.id)
+    assertThat(advanceBalanceResponseBeforeRefund.balanceOutstanding).isEqualTo(90)
+
+    val creditRepaymentRequest = CreateAdvanceRepaymentRequest(
+      amount = 10,
+      legacyTransactionId = 22222,
+      createdAt = Instant.now(),
+      createdBy = "TEST",
+      description = "Test description",
+      entrySequence = 2,
+      prisonerPostingType = PostingType.CR,
+    )
+
+    generalLedgerApi.stubPostTransaction(
+      creditorSubAccountUuid = prisonerSubAccountId.toString(),
+      debtorSubAccountUuid = prisonSubAccountId.toString(),
+      returnUUID = UUID.randomUUID(),
+      amount = creditRepaymentRequest.amount,
+      legacyTransactionId = creditRepaymentRequest.legacyTransactionId.toString(),
+    )
+
+    webTestClient.post().uri("/advances/${advanceCreated.id}/repay")
+      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(UUID.randomUUID()))
+      .bodyValue(creditRepaymentRequest)
+      .exchange()
+      .expectStatus()
+      .isCreated
+      .expectBody<AdvanceRepaymentResponse>()
+      .returnResult()
+      .responseBody!!
+
+    val advanceBalanceResponseAfterRefund = this.integrationTestHelpers.getBalance(advanceCreated.id)
+
+    assertThat(repaymentResponse.amount).isEqualTo(10)
+    assertThat(advanceBalanceResponseAfterRefund.balanceOutstanding).isEqualTo(100)
   }
 
   @Test

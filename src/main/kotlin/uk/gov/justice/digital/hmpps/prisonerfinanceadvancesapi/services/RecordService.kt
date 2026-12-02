@@ -116,13 +116,13 @@ class RecordService(
         entrySequence = createAdvanceRepaymentRequest.entrySequence.toLong(),
         postings = listOf(
           CreatePostingRequest(
-            subAccountId = prisonerAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType== PostingType.DR)  prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.DR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 1,
           ),
           CreatePostingRequest(
-            subAccountId = prisonAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType== PostingType.CR)  prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.CR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 2,
@@ -203,7 +203,7 @@ class RecordService(
   fun calculateAdvanceBalance(advance: AdvanceRecordEntity): Long {
     // TODO: this might need a refactor for when migrated advances that don't have payments will get added - PFI 1659
     val migratedBalance = migrationBalanceRepository.findByAdvanceRecordId(advance.id)
-    val amountOutstanding = migratedBalance?.amountOutstanding ?: advance.amount
+    val migratedBalanceAmount = migratedBalance?.amountOutstanding ?: 0
 
     val repayments = migratedBalance?.let {
       advancePaymentRepository.findByAdvanceRecordIdAndTimestampAfter(advance.id, it.timestamp)
@@ -216,10 +216,10 @@ class RecordService(
     val totalWriteOffAmount = writeOffs.sumOf { it.amount }
 
     val totalRepaymentAmount = repayments.sumOf {
-      if (it.prisonerPostingType == PostingType.DR) it.amount else 0L
+      applyPostingType(it.prisonerPostingType, it.amount)
     }
 
-    return amountOutstanding - totalRepaymentAmount - totalWriteOffAmount
+    return migratedBalanceAmount + totalRepaymentAmount - totalWriteOffAmount
   }
 
   private val ukZone: ZoneId = ZoneId.of("Europe/London")
@@ -301,7 +301,7 @@ class RecordService(
         AdvancePaymentEntity(
           advanceRecord = advance,
           transactionId = glTransactionId,
-          prisonerPostingType = PostingType.DR,
+          prisonerPostingType = repaymentRequest.prisonerPostingType,
           amount = repaymentRequest.amount,
           timestamp = repaymentRequest.createdAt,
           createdBy = repaymentRequest.createdBy,

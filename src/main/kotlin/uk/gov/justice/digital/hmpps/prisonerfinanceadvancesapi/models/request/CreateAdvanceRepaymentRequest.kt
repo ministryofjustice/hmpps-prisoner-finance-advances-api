@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request
 
 import io.swagger.v3.oas.annotations.media.Schema
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import java.time.Instant
 
 data class CreateAdvanceRepaymentRequest(
@@ -21,4 +22,7 @@ data class CreateAdvanceRepaymentRequest(
 
   @field:Schema(description = "The entry sequence of the transaction", example = "1", required = true)
   val entrySequence: Int,
+
+  @field:Schema(description = "The posting type of the prisoner repayment a credit or a debit", example = "CR", required = false)
+  val prisonerPostingType: PostingType = PostingType.DR
 )

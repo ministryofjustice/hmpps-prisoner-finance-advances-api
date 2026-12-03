@@ -290,7 +290,8 @@ class RecordService(
 
     if (
       repaymentRequest.prisonerPostingType == PostingType.CR &&
-      (repaymentRequest.amount + currentAdvanceBalance) > advance.amount) {
+      (repaymentRequest.amount + currentAdvanceBalance) > advance.amount
+    ) {
       throw CustomException(
         "Amount outstanding cannot be greater than issued amount: refund amount: ${repaymentRequest.amount}, outstanding amount: $currentAdvanceBalance, advance amount: ${advance.amount}",
         HttpStatus.BAD_REQUEST,

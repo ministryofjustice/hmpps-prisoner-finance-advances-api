@@ -287,11 +287,12 @@ class RecordService(
     }
 
     val currentAdvanceBalance = calculateAdvanceBalance(advance)
-    val paidBalance = advance.amount - currentAdvanceBalance
 
-    if (repaymentRequest.prisonerPostingType == PostingType.CR && repaymentRequest.amount > paidBalance) {
+    if (
+      repaymentRequest.prisonerPostingType == PostingType.CR &&
+      (repaymentRequest.amount + currentAdvanceBalance) > advance.amount) {
       throw CustomException(
-        "Refund cannot be greater than the paid balance, paid balance: $paidBalance, outstanding amount: $currentAdvanceBalance, advance amount: ${advance.amount}",
+        "Amount outstanding cannot be greater than issued amount: refund amount: ${repaymentRequest.amount}, outstanding amount: $currentAdvanceBalance, advance amount: ${advance.amount}",
         HttpStatus.BAD_REQUEST,
       )
     }

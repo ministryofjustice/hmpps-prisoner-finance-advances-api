@@ -364,7 +364,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
   }
 
   @Test
-  fun `should return 400 if we are refunding more than the paid balance`() {
+  fun `should return 400 if a refund would make the outstanding amount greater than issued advance amount`() {
     val advanceCreated = this.integrationTestHelpers.createAdvance(
       prisonNumber = prisonerNumber,
       legacyPaymentProfileId = 123,
@@ -400,7 +400,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       .returnResult()
       .responseBody!!
 
-    assertThat(error.userMessage).contains("Refund cannot be greater than the paid balance")
+    assertThat(error.userMessage).contains("Amount outstanding cannot be greater than issued amount")
   }
 
   @Test

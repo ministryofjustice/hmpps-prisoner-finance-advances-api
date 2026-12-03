@@ -221,10 +221,116 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
     assertThat(advanceBalanceResponseAfterRefund.balanceOutstanding).isEqualTo(100)
   }
 
-  // TODO - review unit test
-  // test to add 400 if we are crediting more then outstanding balance
   // test bring advance back to active if credited after a full advance repay
   // do we need to test partial writeoffs ?
+
+  @Test
+  fun `should refund an advance repayment for a paid-off advance and change the advance status back to active`() {
+    val advanceCreated = this.integrationTestHelpers.createAdvance(
+      prisonNumber = prisonerNumber,
+      legacyPaymentProfileId = 123,
+      legacyInformationNumber = "1234",
+      amount = 100,
+      prisonId = prisonId,
+      repaymentAmount = 10,
+      status = AdvanceStatus.ACTIVE,
+      prisonerSubAccountId = prisonerSubAccountId,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonParentAccountId = prisonParentAccountId,
+      prisonerParentAccountId = prisonerParentAccountId,
+    )
+
+    val repaymentResponse = this.integrationTestHelpers.repayAdvance(
+      advanceId = advanceCreated.id,
+      repaymentAmount = 100,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonerSubAccountId = prisonerSubAccountId,
+    )
+
+    var prisonerAdvances = this.integrationTestHelpers.getAdvances(advanceCreated.prisonNumber).content
+    assertThat(prisonerAdvances).hasSize(1)
+    val paidOffAdvance = prisonerAdvances.first()
+    assertThat(paidOffAdvance.status).isEqualTo(AdvanceStatus.REPAID)
+
+    val refundRequest = CreateAdvanceRepaymentRequest(
+      amount = 100,
+      legacyTransactionId = 22222,
+      createdAt = Instant.now(),
+      createdBy = "TEST",
+      description = "Test description",
+      entrySequence = 2,
+      prisonerPostingType = PostingType.CR,
+    )
+
+    generalLedgerApi.stubPostTransaction(
+      creditorSubAccountUuid = prisonerSubAccountId.toString(),
+      debtorSubAccountUuid = prisonSubAccountId.toString(),
+      returnUUID = UUID.randomUUID(),
+      amount = refundRequest.amount,
+      legacyTransactionId = refundRequest.legacyTransactionId.toString(),
+    )
+
+    webTestClient.post().uri("/advances/${advanceCreated.id}/repay")
+      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(UUID.randomUUID()))
+      .bodyValue(refundRequest)
+      .exchange()
+      .expectStatus()
+      .isCreated
+      .expectBody<AdvanceRepaymentResponse>()
+      .returnResult()
+      .responseBody!!
+
+    val advanceBalanceResponseAfterRefund = this.integrationTestHelpers.getBalance(advanceCreated.id)
+
+    assertThat(repaymentResponse.amount).isEqualTo(100)
+    assertThat(advanceBalanceResponseAfterRefund.balanceOutstanding).isEqualTo(100)
+
+    prisonerAdvances = this.integrationTestHelpers.getAdvances(advanceCreated.prisonNumber).content
+    assertThat(prisonerAdvances).hasSize(1)
+    val activeAdvance = prisonerAdvances.first()
+    assertThat(activeAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
+  }
+
+  @Test
+  fun `should return 400 if we are refunding more than the paid balance`() {
+    val advanceCreated = this.integrationTestHelpers.createAdvance(
+      prisonNumber = prisonerNumber,
+      legacyPaymentProfileId = 123,
+      legacyInformationNumber = "1234",
+      amount = 100,
+      prisonId = prisonId,
+      repaymentAmount = 10,
+      status = AdvanceStatus.ACTIVE,
+      prisonerSubAccountId = prisonerSubAccountId,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonParentAccountId = prisonParentAccountId,
+      prisonerParentAccountId = prisonerParentAccountId,
+    )
+
+    val refundRequest = CreateAdvanceRepaymentRequest(
+      amount = 1,
+      legacyTransactionId = 22222,
+      createdAt = Instant.now(),
+      createdBy = "TEST",
+      description = "Test description",
+      entrySequence = 2,
+      prisonerPostingType = PostingType.CR,
+    )
+
+    val error = webTestClient.post().uri("/advances/${advanceCreated.id}/repay")
+      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(UUID.randomUUID()))
+      .bodyValue(refundRequest)
+      .exchange()
+      .expectStatus()
+      .isBadRequest
+      .expectBody<ErrorResponse>()
+      .returnResult()
+      .responseBody!!
+
+    assertThat(error.userMessage).contains("Refund cannot be greater than the paid balance")
+  }
 
   @Test
   fun `should return 400 if the advanceId is not a UUID`() {

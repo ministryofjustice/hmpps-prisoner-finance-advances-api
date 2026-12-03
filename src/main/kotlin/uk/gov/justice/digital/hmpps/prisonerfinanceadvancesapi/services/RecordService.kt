@@ -201,7 +201,6 @@ class RecordService(
   }
 
   fun calculateAdvanceBalance(advance: AdvanceRecordEntity): Long {
-    // TODO: this might need a refactor for when migrated advances that don't have payments will get added - PFI 1659
     val migratedBalance = migrationBalanceRepository.findByAdvanceRecordId(advance.id)
     val migratedBalanceAmount = migratedBalance?.amountOutstanding ?: 0
 
@@ -262,7 +261,7 @@ class RecordService(
     repaymentRequest: CreateAdvanceRepaymentRequest,
     advance: AdvanceRecordEntity,
   ): AdvanceRecordEntity {
-    val updatedAdvanceBalance = currentAdvanceBalance - repaymentRequest.amount
+    val updatedAdvanceBalance = currentAdvanceBalance + applyPostingType(repaymentRequest.prisonerPostingType, repaymentRequest.amount)
     if (updatedAdvanceBalance == 0L) {
       advance.updatedAt = Instant.now()
       advance.status = AdvanceStatus.REPAID
@@ -270,7 +269,10 @@ class RecordService(
     if (updatedAdvanceBalance < 0L) {
       throw CustomException("Repayments cannot exceed the balance of the advance record", HttpStatus.BAD_REQUEST)
     }
-
+    if (updatedAdvanceBalance > 0L && advance.status != AdvanceStatus.ACTIVE) {
+      advance.updatedAt = Instant.now()
+      advance.status = AdvanceStatus.ACTIVE
+    }
     return advance
   }
 
@@ -278,12 +280,24 @@ class RecordService(
     var advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
       ?: throw CustomException("Advance record not found", status = HttpStatus.NOT_FOUND)
 
-    if (advance.status == AdvanceStatus.REPAID || advance.status == AdvanceStatus.WRITTEN_OFF) {
+    if (repaymentRequest.prisonerPostingType == PostingType.DR &&
+      (advance.status == AdvanceStatus.REPAID || advance.status == AdvanceStatus.WRITTEN_OFF)
+    ) {
       throw CustomException("Cannot repay an advance with the status of ${advance.status}", HttpStatus.BAD_REQUEST)
     }
 
+    val currentAdvanceBalance = calculateAdvanceBalance(advance)
+    val paidBalance = advance.amount - currentAdvanceBalance
+
+    if (repaymentRequest.prisonerPostingType == PostingType.CR && repaymentRequest.amount > paidBalance) {
+      throw CustomException(
+        "Refund cannot be greater than the paid balance, paid balance: $paidBalance, outstanding amount: $currentAdvanceBalance, advance amount: ${advance.amount}",
+        HttpStatus.BAD_REQUEST,
+      )
+    }
+
     advance = updateAdvanceStatusForRepayment(
-      currentAdvanceBalance = calculateAdvanceBalance(advance),
+      currentAdvanceBalance = currentAdvanceBalance,
       repaymentRequest,
       advance,
     )

@@ -116,13 +116,13 @@ class RecordService(
         entrySequence = createAdvanceRepaymentRequest.entrySequence.toLong(),
         postings = listOf(
           CreatePostingRequest(
-            subAccountId = prisonerAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType == PostingType.DR) prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.DR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 1,
           ),
           CreatePostingRequest(
-            subAccountId = prisonAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType == PostingType.CR) prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.CR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 2,
@@ -201,9 +201,8 @@ class RecordService(
   }
 
   fun calculateAdvanceBalance(advance: AdvanceRecordEntity): Long {
-    // TODO: this might need a refactor for when migrated advances that don't have payments will get added - PFI 1659
     val migratedBalance = migrationBalanceRepository.findByAdvanceRecordId(advance.id)
-    val amountOutstanding = migratedBalance?.amountOutstanding ?: advance.amount
+    val migratedBalanceAmount = migratedBalance?.amountOutstanding ?: 0
 
     val repayments = migratedBalance?.let {
       advancePaymentRepository.findByAdvanceRecordIdAndTimestampAfter(advance.id, it.timestamp)
@@ -216,10 +215,10 @@ class RecordService(
     val totalWriteOffAmount = writeOffs.sumOf { it.amount }
 
     val totalRepaymentAmount = repayments.sumOf {
-      if (it.prisonerPostingType == PostingType.DR) it.amount else 0L
+      applyPostingType(it.prisonerPostingType, it.amount)
     }
 
-    return amountOutstanding - totalRepaymentAmount - totalWriteOffAmount
+    return migratedBalanceAmount + totalRepaymentAmount - totalWriteOffAmount
   }
 
   private val ukZone: ZoneId = ZoneId.of("Europe/London")
@@ -262,7 +261,7 @@ class RecordService(
     repaymentRequest: CreateAdvanceRepaymentRequest,
     advance: AdvanceRecordEntity,
   ): AdvanceRecordEntity {
-    val updatedAdvanceBalance = currentAdvanceBalance - repaymentRequest.amount
+    val updatedAdvanceBalance = currentAdvanceBalance + applyPostingType(repaymentRequest.prisonerPostingType, repaymentRequest.amount)
     if (updatedAdvanceBalance == 0L) {
       advance.updatedAt = Instant.now()
       advance.status = AdvanceStatus.REPAID
@@ -270,7 +269,10 @@ class RecordService(
     if (updatedAdvanceBalance < 0L) {
       throw CustomException("Repayments cannot exceed the balance of the advance record", HttpStatus.BAD_REQUEST)
     }
-
+    if (updatedAdvanceBalance > 0L && advance.status != AdvanceStatus.ACTIVE) {
+      advance.updatedAt = Instant.now()
+      advance.status = AdvanceStatus.ACTIVE
+    }
     return advance
   }
 
@@ -278,12 +280,26 @@ class RecordService(
     var advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
       ?: throw CustomException("Advance record not found", status = HttpStatus.NOT_FOUND)
 
-    if (advance.status == AdvanceStatus.REPAID || advance.status == AdvanceStatus.WRITTEN_OFF) {
+    if (repaymentRequest.prisonerPostingType == PostingType.DR &&
+      (advance.status == AdvanceStatus.REPAID || advance.status == AdvanceStatus.WRITTEN_OFF)
+    ) {
       throw CustomException("Cannot repay an advance with the status of ${advance.status}", HttpStatus.BAD_REQUEST)
     }
 
+    val currentAdvanceBalance = calculateAdvanceBalance(advance)
+
+    if (
+      repaymentRequest.prisonerPostingType == PostingType.CR &&
+      (repaymentRequest.amount + currentAdvanceBalance) > advance.amount
+    ) {
+      throw CustomException(
+        "Amount outstanding cannot be greater than issued amount: refund amount: ${repaymentRequest.amount}, outstanding amount: $currentAdvanceBalance, advance amount: ${advance.amount}",
+        HttpStatus.BAD_REQUEST,
+      )
+    }
+
     advance = updateAdvanceStatusForRepayment(
-      currentAdvanceBalance = calculateAdvanceBalance(advance),
+      currentAdvanceBalance = currentAdvanceBalance,
       repaymentRequest,
       advance,
     )
@@ -301,7 +317,7 @@ class RecordService(
         AdvancePaymentEntity(
           advanceRecord = advance,
           transactionId = glTransactionId,
-          prisonerPostingType = PostingType.DR,
+          prisonerPostingType = repaymentRequest.prisonerPostingType,
           amount = repaymentRequest.amount,
           timestamp = repaymentRequest.createdAt,
           createdBy = repaymentRequest.createdBy,

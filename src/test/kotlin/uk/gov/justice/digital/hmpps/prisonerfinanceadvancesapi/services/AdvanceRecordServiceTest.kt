@@ -641,9 +641,9 @@ class AdvanceRecordServiceTest {
 
       @Test
       fun `should update the advance status to active when refunding of paid off advance`() {
-        val inactiveAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.REPAID)
+        val inactiveAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.REPAID, id = UUID.randomUUID())
 
-        whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
+        whenever { advanceRecordRepository.getAdvanceRecordEntityById(inactiveAdvanceEntity.id) }.thenReturn(
           inactiveAdvanceEntity,
         )
 
@@ -686,6 +686,79 @@ class AdvanceRecordServiceTest {
         val updatedAdvance = savedAdvanceEntity.firstValue
 
         assertThat(updatedAdvance.id).isEqualTo(inactiveAdvanceEntity.id)
+        assertThat(updatedAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
+        assertThat(updatedAdvance.updatedAt).isNotNull()
+      }
+
+      @Test
+      fun `Should refund a written off advance and change its status back to active`() {
+        val writtenOffAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.WRITTEN_OFF, id = UUID.randomUUID())
+
+        whenever { advanceRecordRepository.getAdvanceRecordEntityById(writtenOffAdvanceEntity.id) }.thenReturn(
+          writtenOffAdvanceEntity,
+        )
+
+        val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
+          advanceRecord = writtenOffAdvanceEntity,
+          transactionId = UUID.randomUUID(),
+          prisonerPostingType = PostingType.CR,
+          amount = writtenOffAdvanceEntity.amount,
+          timestamp = Instant.now(),
+          createdBy = "TEST",
+        )
+
+        val advancePaymentDebitToPrisonerOne = AdvancePaymentEntity(
+          advanceRecord = writtenOffAdvanceEntity,
+          transactionId = UUID.randomUUID(),
+          prisonerPostingType = PostingType.DR,
+          amount = 2000,
+          timestamp = Instant.now(),
+          createdBy = "TEST",
+        )
+
+        val advanceWriteOff = AdvanceWriteOffEntity(
+          advanceRecordId = writtenOffAdvanceEntity.id,
+          amount = 8000L,
+          createdBy = "TEST",
+          createdAt = Instant.now(),
+        )
+
+        whenever(advanceWriteOffRepository.findByAdvanceRecordId(writtenOffAdvanceEntity.id)).thenReturn(
+          listOf(
+            advanceWriteOff,
+          ),
+        )
+
+        whenever(
+          advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id),
+        ).thenReturn(listOf(advancePaymentCreditToPrisoner, advancePaymentDebitToPrisonerOne))
+
+        val advancePaymentRequest = CreateAdvanceRepaymentRequest(
+          amount = 2000,
+          legacyTransactionId = 12345,
+          createdAt = Instant.now(),
+          createdBy = "TEST",
+          description = "advance repayment",
+          entrySequence = 1,
+          prisonerPostingType = PostingType.CR,
+        )
+
+        advanceRecordService.repayAdvance(
+          repaymentRequest = advancePaymentRequest,
+          advanceId = writtenOffAdvanceEntity.id,
+          idempotencyKey = idempotency,
+        )
+
+        verify(
+          advancePaymentRepository,
+          times(1),
+        ).findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id)
+
+        verify(advanceRecordRepository, times(1)).saveAndFlush(any<AdvanceRecordEntity>())
+
+        val updatedAdvance = savedAdvanceEntity.firstValue
+
+        assertThat(updatedAdvance.id).isEqualTo(writtenOffAdvanceEntity.id)
         assertThat(updatedAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
         assertThat(updatedAdvance.updatedAt).isNotNull()
       }
@@ -950,9 +1023,6 @@ class AdvanceRecordServiceTest {
       }
     }
   }
-
-  @Nested
-  inner class RefundAdvance
 
   @Nested
   inner class CalculateAdvanceBalance {
@@ -1544,8 +1614,6 @@ class AdvanceRecordServiceTest {
 
       verify(advanceRecordRepository, times(1)).save(any())
     }
-
-    // todo add test refund a written off advance and double check in nomis dev
 
     @Test
     fun `Should partially write off an advance`() {

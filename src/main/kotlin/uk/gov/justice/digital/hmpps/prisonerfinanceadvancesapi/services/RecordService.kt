@@ -116,13 +116,13 @@ class RecordService(
         entrySequence = createAdvanceRepaymentRequest.entrySequence.toLong(),
         postings = listOf(
           CreatePostingRequest(
-            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType== PostingType.DR)  prisonerAccount else prisonAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType == PostingType.DR) prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.DR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 1,
           ),
           CreatePostingRequest(
-            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType== PostingType.CR)  prisonerAccount else prisonAccount,
+            subAccountId = if (createAdvanceRepaymentRequest.prisonerPostingType == PostingType.CR) prisonerAccount else prisonAccount,
             type = CreatePostingRequest.Type.CR,
             amount = createAdvanceRepaymentRequest.amount,
             entrySequence = 2,

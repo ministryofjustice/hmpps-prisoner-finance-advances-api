@@ -18,7 +18,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.A
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
@@ -163,7 +162,6 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
 
   @Test
   fun `should refund an advance repayment if postingtype is CR`() {
-
     val advanceCreated = this.integrationTestHelpers.createAdvance(
       prisonNumber = prisonerNumber,
       legacyPaymentProfileId = 123,
@@ -183,7 +181,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       repaymentAmount = 10,
       prisonSubAccountId = prisonSubAccountId,
       prisonerSubAccountId = prisonerSubAccountId,
-      )
+    )
 
     val advanceBalanceResponseBeforeRefund = this.integrationTestHelpers.getBalance(advanceCreated.id)
     assertThat(advanceBalanceResponseBeforeRefund.balanceOutstanding).isEqualTo(90)
@@ -222,6 +220,11 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
     assertThat(repaymentResponse.amount).isEqualTo(10)
     assertThat(advanceBalanceResponseAfterRefund.balanceOutstanding).isEqualTo(100)
   }
+
+  // TODO - review unit test
+  // test to add 400 if we are crediting more then outstanding balance
+  // test bring advance back to active if credited after a full advance repay
+  // do we need to test partial writeoffs ?
 
   @Test
   fun `should return 400 if the advanceId is not a UUID`() {

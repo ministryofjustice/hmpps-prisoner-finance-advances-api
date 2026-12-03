@@ -17,7 +17,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.Adva
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceWriteOffRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRecordRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AccountAdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
@@ -208,14 +207,14 @@ class IntegrationTestHelpers(
     return response
   }
 
-  fun getBalance(advanceId : UUID) : AdvanceBalanceResponse = webTestClient.get().uri("/advances/$advanceId/balance")
-      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
-      .exchange()
-      .expectStatus()
-      .isOk
-      .expectBody<AdvanceBalanceResponse>()
-      .returnResult()
-      .responseBody!!
+  fun getBalance(advanceId: UUID): AdvanceBalanceResponse = webTestClient.get().uri("/advances/$advanceId/balance")
+    .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+    .exchange()
+    .expectStatus()
+    .isOk
+    .expectBody<AdvanceBalanceResponse>()
+    .returnResult()
+    .responseBody!!
 
   @Transactional
   fun clearDB() {

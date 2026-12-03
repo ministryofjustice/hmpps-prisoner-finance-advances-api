@@ -24,5 +24,5 @@ data class CreateAdvanceRepaymentRequest(
   val entrySequence: Int,
 
   @field:Schema(description = "The posting type of the prisoner repayment a credit or a debit", example = "CR", required = false)
-  val prisonerPostingType: PostingType = PostingType.DR
+  val prisonerPostingType: PostingType = PostingType.DR,
 )

@@ -933,7 +933,7 @@ class AdvanceRecordServiceTest {
         }
 
         assertThat(exception.status).isEqualTo(HttpStatus.BAD_REQUEST)
-        assertThat(exception.message).contains("Refund cannot be greater than the paid balance")
+        assertThat(exception.message).contains("Amount outstanding cannot be greater than issued amount")
       }
 
       @Test

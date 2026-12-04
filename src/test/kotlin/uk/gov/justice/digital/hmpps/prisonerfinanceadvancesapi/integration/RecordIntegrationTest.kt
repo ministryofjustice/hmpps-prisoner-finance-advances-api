@@ -16,7 +16,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wirem
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceUpdateRequest
@@ -379,7 +378,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
         writeOffDateTime = Instant.now(),
         writtenOffBy = "TEST",
         writtenOffAmount = 50,
-        writeOffAccountPostingType = PostingType.CR,
+        isReversal = true,
       )
 
       val advanceRecordResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
@@ -464,7 +463,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
         writeOffDateTime = Instant.now(),
         writtenOffBy = "TEST",
         writtenOffAmount = 10L,
-        writeOffAccountPostingType = PostingType.CR,
+        isReversal = true,
       )
 
       val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
@@ -512,7 +511,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
         writeOffDateTime = Instant.now(),
         writtenOffBy = "TEST",
         writtenOffAmount = 10L,
-        writeOffAccountPostingType = PostingType.CR,
+        isReversal = true,
       )
 
       val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
@@ -718,7 +717,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
         writeOffDateTime = Instant.now(),
         writtenOffBy = "TEST",
         writtenOffAmount = 1,
-        writeOffAccountPostingType = PostingType.CR,
+        isReversal = true,
       )
 
       val errorResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")

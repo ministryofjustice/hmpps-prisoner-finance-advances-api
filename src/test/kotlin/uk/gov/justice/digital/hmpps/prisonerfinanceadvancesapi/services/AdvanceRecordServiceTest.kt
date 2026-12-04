@@ -667,7 +667,7 @@ class AdvanceRecordServiceTest {
           createdBy = "TEST",
           description = "Test description",
           entrySequence = 1,
-          prisonerPostingType = PostingType.CR,
+          isReversal = true,
         )
 
         advanceRepaymentResponse = advanceRecordService.repayAdvance(
@@ -741,7 +741,7 @@ class AdvanceRecordServiceTest {
           createdBy = "TEST",
           description = "advance repayment",
           entrySequence = 1,
-          prisonerPostingType = PostingType.CR,
+          isReversal = true,
         )
 
         advanceRecordService.repayAdvance(
@@ -921,7 +921,7 @@ class AdvanceRecordServiceTest {
           createdAt = Instant.now(),
           createdBy = "TEST",
           description = "Test description",
-          prisonerPostingType = PostingType.CR,
+          isReversal = true,
           entrySequence = 1,
         )
 
@@ -1595,7 +1595,7 @@ class AdvanceRecordServiceTest {
       writeOffDateTime = Instant.now(),
       writtenOffBy = "TEST",
       writtenOffAmount = advanceEntity.amount,
-      writeOffAccountPostingType = PostingType.CR,
+      isReversal = true,
     )
 
     var advanceRecordResponse: AdvanceRecordResponse? = null
@@ -1904,7 +1904,10 @@ class AdvanceRecordServiceTest {
         advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceEntity.id),
       ).thenReturn(listOf(advancePaymentCreditToPrisoner))
 
-      val writeOffRefundRequest = advanceWriteOffRequest.copy(writtenOffAmount = 1L, writeOffAccountPostingType = PostingType.CR)
+      val writeOffRefundRequest = advanceWriteOffRequest.copy(
+        writtenOffAmount = 1L,
+        isReversal = true,
+      )
 
       whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
         advanceEntity,

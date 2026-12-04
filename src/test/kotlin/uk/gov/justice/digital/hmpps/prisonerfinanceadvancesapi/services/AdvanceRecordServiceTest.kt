@@ -1589,7 +1589,7 @@ class AdvanceRecordServiceTest {
   }
 
   @Nested
-  inner class WriteOffRefunds {
+  inner class WriteOffRefundsChangeAdvanceStatus {
 
     val advanceWriteOffRefundRequest = AdvanceWriteOffRequest(
       writeOffDateTime = Instant.now(),
@@ -1606,6 +1606,8 @@ class AdvanceRecordServiceTest {
 
     val writtenOffAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.WRITTEN_OFF, id = UUID.randomUUID())
 
+    val paidOffAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.REPAID, id = UUID.randomUUID())
+
     val advanceWriteOffEntity = AdvanceWriteOffEntity(
       advanceRecordId = writtenOffAdvanceEntity.id,
       amount = writtenOffAdvanceEntity.amount,
@@ -1614,28 +1616,36 @@ class AdvanceRecordServiceTest {
       writeOffAccountPostingType = PostingType.DR,
     )
 
+    val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
+      advanceRecord = writtenOffAdvanceEntity,
+      transactionId = UUID.randomUUID(),
+      prisonerPostingType = PostingType.CR,
+      amount = writtenOffAdvanceEntity.amount,
+      timestamp = Instant.now(),
+      createdBy = "TEST",
+    )
+
+    val advancePaymentDebitToPrisoner = AdvancePaymentEntity(
+      advanceRecord = writtenOffAdvanceEntity,
+      transactionId = UUID.randomUUID(),
+      prisonerPostingType = PostingType.DR,
+      amount = writtenOffAdvanceEntity.amount,
+      timestamp = Instant.now(),
+      createdBy = "TEST",
+    )
+
     @BeforeEach
     fun setup() {
-      whenever { advanceRecordRepository.getAdvanceRecordEntityById(writtenOffAdvanceEntity.id) }.thenReturn(
-        writtenOffAdvanceEntity,
-      )
-
       whenever(advanceRecordRepository.save(advanceEntityCaptor.capture())).thenAnswer { it.arguments[0] }
 
       whenever(advanceWriteOffRepository.save(writeOffEntityCaptor.capture())).thenAnswer { it.arguments[0] }
+    }
 
-      val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
-        advanceRecord = writtenOffAdvanceEntity,
-        transactionId = UUID.randomUUID(),
-        prisonerPostingType = PostingType.CR,
-        amount = writtenOffAdvanceEntity.amount,
-        timestamp = Instant.now(),
-        createdBy = "TEST",
+    @Test
+    fun `should update the advance status when refunding a written off advance`() {
+      whenever { advanceRecordRepository.getAdvanceRecordEntityById(writtenOffAdvanceEntity.id) }.thenReturn(
+        writtenOffAdvanceEntity,
       )
-
-      whenever(
-        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id),
-      ).thenReturn(listOf(advancePaymentCreditToPrisoner))
 
       whenever(
         advanceWriteOffRepository.findByAdvanceRecordId(
@@ -1643,16 +1653,43 @@ class AdvanceRecordServiceTest {
         ),
       ).thenReturn(listOf(advanceWriteOffEntity))
 
-      advanceRecordResponse = advanceRecordService.writeOffAdvance(writtenOffAdvanceEntity.id, advanceWriteOffRefundRequest)
-    }
+      whenever(
+        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id),
+      ).thenReturn(listOf(advancePaymentCreditToPrisoner))
 
-    @Test
-    fun `should update the advance status when refunding a written off advance`() {
+      advanceRecordResponse = advanceRecordService.writeOffAdvance(writtenOffAdvanceEntity.id, advanceWriteOffRefundRequest)
+
       val captureUpdatedAdvance = advanceEntityCaptor.firstValue
 
       assertThat(captureUpdatedAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
 
       assertThat(advanceRecordResponse?.amount).isEqualTo(writtenOffAdvanceEntity.amount)
+      assertThat(advanceRecordResponse?.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+
+    @Test
+    fun `should update the advance status when refunding a paid off advance`() {
+      whenever { advanceRecordRepository.getAdvanceRecordEntityById(paidOffAdvanceEntity.id) }.thenReturn(
+        paidOffAdvanceEntity,
+      )
+
+      whenever(
+        advanceWriteOffRepository.findByAdvanceRecordId(
+          paidOffAdvanceEntity.id,
+        ),
+      ).thenReturn(emptyList())
+
+      whenever(
+        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(paidOffAdvanceEntity.id),
+      ).thenReturn(listOf(advancePaymentCreditToPrisoner, advancePaymentDebitToPrisoner))
+
+      advanceRecordResponse = advanceRecordService.writeOffAdvance(paidOffAdvanceEntity.id, advanceWriteOffRefundRequest)
+
+      val captureUpdatedAdvance = advanceEntityCaptor.firstValue
+
+      assertThat(captureUpdatedAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
+
+      assertThat(advanceRecordResponse?.amount).isEqualTo(paidOffAdvanceEntity.amount)
       assertThat(advanceRecordResponse?.status).isEqualTo(AdvanceStatus.ACTIVE)
     }
   }

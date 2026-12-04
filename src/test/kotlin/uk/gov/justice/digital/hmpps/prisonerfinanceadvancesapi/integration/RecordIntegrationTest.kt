@@ -16,6 +16,7 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wirem
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.ErrorResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceUpdateRequest
@@ -349,6 +350,220 @@ class RecordIntegrationTest : IntegrationTestBase() {
       assertThat(response.id).isEqualTo(advanceCreated.id)
     }
 
+    @Test
+    fun `should refund a writtenOff advance`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 10,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      integrationTestHelpers.writeOffAdvance(
+        advanceId = advanceCreated.id,
+        amount = 50,
+        writeOffTime = Instant.now(),
+      )
+
+      val advanceBalanceResponseBeforeRefund = integrationTestHelpers.getBalance(advanceCreated.id)
+      assertThat(advanceBalanceResponseBeforeRefund.balanceOutstanding).isEqualTo(50)
+
+      val refundWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 50,
+        writeOffAccountPostingType = PostingType.CR,
+      )
+
+      val advanceRecordResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .bodyValue(refundWriteOffRequest)
+        .exchange()
+        .expectStatus()
+        .isCreated
+        .expectBody<AdvanceRecordResponse>()
+        .returnResult()
+        .responseBody!!
+
+      val advanceBalanceResponseAfterRefund = integrationTestHelpers.getBalance(advanceCreated.id)
+
+      assertThat(advanceBalanceResponseAfterRefund.balanceOutstanding).isEqualTo(100)
+      assertThat(advanceRecordResponse.amount).isEqualTo(100L)
+      assertThat(advanceRecordResponse.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+
+    @Test
+    fun `Should return 400 when the write off amount is greater then the outstanding balance`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 10,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      val advanceWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 11L,
+      )
+
+      val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .bodyValue(advanceWriteOffRequest)
+        .exchange()
+        .expectStatus()
+        .isBadRequest
+        .expectBody<ErrorResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.userMessage).isEqualTo("Write off amount should be less then or equal to the outstanding balance")
+    }
+
+    @Test
+    fun `Should return 201 when the write off amount is less then the outstanding balance`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 10,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      val advanceWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 2L,
+      )
+
+      val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .bodyValue(advanceWriteOffRequest)
+        .exchange()
+        .expectStatus()
+        .isCreated
+        .expectBody<AdvanceRecordResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+
+    @Test
+    fun `should change a written-off advance back to active when a write off is refunded`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 10,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      integrationTestHelpers.writeOffAdvance(
+        advanceId = advanceCreated.id,
+        amount = advanceCreated.amount,
+        writeOffTime = Instant.now(),
+      )
+
+      val advanceBalanceAfterWriteOff = integrationTestHelpers.getBalance(advanceCreated.id)
+      assertThat(advanceBalanceAfterWriteOff.balanceOutstanding).isEqualTo(0)
+      assertThat(advanceBalanceAfterWriteOff.status).isEqualTo(AdvanceStatus.WRITTEN_OFF)
+
+      val advanceWriteOffRefundRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 10L,
+        writeOffAccountPostingType = PostingType.CR,
+      )
+
+      val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .header("Content-Type", "application/json")
+        .bodyValue(advanceWriteOffRefundRequest)
+        .exchange()
+        .expectStatus()
+        .isCreated
+        .expectBody<AdvanceRecordResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(advanceRecord.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+
+    @Test
+    fun `should change a repaid advance back to active when a write off is refunded`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 10,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      integrationTestHelpers.repayAdvance(
+        advanceId = advanceCreated.id,
+        repaymentAmount = advanceCreated.amount,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonerSubAccountId = prisonerSubAccountId,
+      )
+
+      val advanceBalanceAfterWriteOff = integrationTestHelpers.getBalance(advanceCreated.id)
+      assertThat(advanceBalanceAfterWriteOff.balanceOutstanding).isEqualTo(0)
+      assertThat(advanceBalanceAfterWriteOff.status).isEqualTo(AdvanceStatus.REPAID)
+
+      val advanceWriteOffRefundRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 10L,
+        writeOffAccountPostingType = PostingType.CR,
+      )
+
+      val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .header("Content-Type", "application/json")
+        .bodyValue(advanceWriteOffRefundRequest)
+        .exchange()
+        .expectStatus()
+        .isCreated
+        .expectBody<AdvanceRecordResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(advanceRecord.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+
     @ParameterizedTest
     @CsvSource(
       "REPAID",
@@ -430,6 +645,42 @@ class RecordIntegrationTest : IntegrationTestBase() {
       assertThat(error.userMessage).contains("Validation failure: JSON parse error")
     }
 
+    @Test
+    fun `should return 400 if the writtenOff refund will make the advance balance greater than the advance amount`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 10,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      val refundWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 1,
+        writeOffAccountPostingType = PostingType.CR,
+      )
+
+      val errorResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .bodyValue(refundWriteOffRequest)
+        .exchange()
+        .expectStatus()
+        .isBadRequest
+        .expectBody<ErrorResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(errorResponse.userMessage).contains("Write off refund can not make the balance greater than the initial advance amount")
+    }
+
     @ParameterizedTest
     @CsvSource(
       "INVALID_ROLE",
@@ -468,76 +719,6 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       assertThat(response.status).isEqualTo(404)
       assertThat(response.userMessage).isEqualTo("Advance record not found")
-    }
-
-    @Test
-    fun `Should return 400 when the write off amount is greater then the outstanding balance`() {
-      val advanceCreated = integrationTestHelpers.createAdvance(
-        prisonNumber = prisonNumber,
-        legacyPaymentProfileId = 123,
-        legacyInformationNumber = "1234",
-        amount = 10,
-        prisonId = prisonId,
-        repaymentAmount = 5,
-        status = AdvanceStatus.ACTIVE,
-        prisonerSubAccountId = prisonerSubAccountId,
-        prisonSubAccountId = prisonSubAccountId,
-        prisonParentAccountId = prisonParentAccountId,
-        prisonerParentAccountId = prisonerParentAccountId,
-      )
-
-      val advanceWriteOffRequest = AdvanceWriteOffRequest(
-        writeOffDateTime = Instant.now(),
-        writtenOffBy = "TEST",
-        writtenOffAmount = 11L,
-      )
-
-      val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
-        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
-        .bodyValue(advanceWriteOffRequest)
-        .exchange()
-        .expectStatus()
-        .isBadRequest
-        .expectBody<ErrorResponse>()
-        .returnResult()
-        .responseBody!!
-
-      assertThat(response.userMessage).isEqualTo("Write off amount should be less then or equal to the outstanding balance")
-    }
-
-    @Test
-    fun `Should return 201 when the write off amount is less then the outstanding balance`() {
-      val advanceCreated = integrationTestHelpers.createAdvance(
-        prisonNumber = prisonNumber,
-        legacyPaymentProfileId = 123,
-        legacyInformationNumber = "1234",
-        amount = 10,
-        prisonId = prisonId,
-        repaymentAmount = 5,
-        status = AdvanceStatus.ACTIVE,
-        prisonerSubAccountId = prisonerSubAccountId,
-        prisonSubAccountId = prisonSubAccountId,
-        prisonParentAccountId = prisonParentAccountId,
-        prisonerParentAccountId = prisonerParentAccountId,
-      )
-
-      val advanceWriteOffRequest = AdvanceWriteOffRequest(
-        writeOffDateTime = Instant.now(),
-        writtenOffBy = "TEST",
-        writtenOffAmount = 2L,
-      )
-
-      val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
-        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
-        .bodyValue(advanceWriteOffRequest)
-        .exchange()
-        .expectStatus()
-        .isCreated
-        .expectBody<AdvanceRecordResponse>()
-        .returnResult()
-        .responseBody!!
-
-      assertThat(response.status).isEqualTo(AdvanceStatus.ACTIVE)
     }
 
     @Test

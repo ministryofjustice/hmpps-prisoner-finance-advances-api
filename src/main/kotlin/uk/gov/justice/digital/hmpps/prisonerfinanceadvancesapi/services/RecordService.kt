@@ -212,13 +212,15 @@ class RecordService(
       advanceWriteOffRepository.findByAdvanceRecordIdAndCreatedAtAfter(advance.id, it.timestamp)
     } ?: advanceWriteOffRepository.findByAdvanceRecordId(advance.id)
 
-    val totalWriteOffAmount = writeOffs.sumOf { it.amount }
+    val totalWriteOffAmount = writeOffs.sumOf {
+      applyPostingType(it.writeOffAccountPostingType, it.amount)
+    }
 
     val totalRepaymentAmount = repayments.sumOf {
       applyPostingType(it.prisonerPostingType, it.amount)
     }
 
-    return migratedBalanceAmount + totalRepaymentAmount - totalWriteOffAmount
+    return migratedBalanceAmount + totalRepaymentAmount + totalWriteOffAmount
   }
 
   private val ukZone: ZoneId = ZoneId.of("Europe/London")
@@ -344,14 +346,18 @@ class RecordService(
     var advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
       ?: throw CustomException("Advance record not found", status = HttpStatus.NOT_FOUND)
 
-    if (advance.status != AdvanceStatus.ACTIVE) {
+    if (request.writeOffAccountPostingType == PostingType.DR && advance.status != AdvanceStatus.ACTIVE) {
       throw CustomException("Cannot write off an advance record that is not active", HttpStatus.BAD_REQUEST)
     }
 
     val outStandingBalance = calculateAdvanceBalance(advance)
 
-    if (outStandingBalance < request.writtenOffAmount) {
+    if (request.writeOffAccountPostingType == PostingType.DR && outStandingBalance < request.writtenOffAmount) {
       throw CustomException("Write off amount should be less then or equal to the outstanding balance", HttpStatus.BAD_REQUEST)
+    }
+
+    if (request.writeOffAccountPostingType == PostingType.CR && outStandingBalance + request.writtenOffAmount > advance.amount) {
+      throw CustomException("Write off refund can not make the balance greater than the initial advance amount, outstandingBalance $outStandingBalance, advance amount ${advance.amount} writeOffRefund ${request.writtenOffAmount}", HttpStatus.BAD_REQUEST)
     }
 
     advanceWriteOffRepository.save(
@@ -360,13 +366,23 @@ class RecordService(
         amount = request.writtenOffAmount,
         createdBy = request.writtenOffBy,
         createdAt = request.writeOffDateTime,
+        writeOffAccountPostingType = request.writeOffAccountPostingType,
       ),
     )
 
-    if (outStandingBalance == request.writtenOffAmount) {
+    if (request.writeOffAccountPostingType == PostingType.DR && outStandingBalance == request.writtenOffAmount) {
       advance = advanceRecordRepository.save(
         advance.copy(
           status = AdvanceStatus.WRITTEN_OFF,
+          updatedAt = Instant.now(),
+        ),
+      )
+    }
+
+    if (request.writeOffAccountPostingType == PostingType.CR && advance.status != AdvanceStatus.ACTIVE) {
+      advance = advanceRecordRepository.save(
+        advance.copy(
+          status = AdvanceStatus.ACTIVE,
           updatedAt = Instant.now(),
         ),
       )

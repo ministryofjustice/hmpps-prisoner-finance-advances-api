@@ -721,6 +721,7 @@ class AdvanceRecordServiceTest {
           amount = 8000L,
           createdBy = "TEST",
           createdAt = Instant.now(),
+          writeOffAccountPostingType = PostingType.DR,
         )
 
         whenever(advanceWriteOffRepository.findByAdvanceRecordId(writtenOffAdvanceEntity.id)).thenReturn(
@@ -1114,6 +1115,7 @@ class AdvanceRecordServiceTest {
         amount = 2000,
         createdBy = "TEST",
         createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.DR,
       )
 
       val writeOffTwo = AdvanceWriteOffEntity(
@@ -1121,6 +1123,7 @@ class AdvanceRecordServiceTest {
         amount = 2000,
         createdBy = "TEST",
         createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.DR,
       )
 
       whenever(
@@ -1152,6 +1155,7 @@ class AdvanceRecordServiceTest {
         amount = 2000,
         createdBy = "TEST",
         createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.DR,
       )
 
       val writeOffTwo = AdvanceWriteOffEntity(
@@ -1159,6 +1163,7 @@ class AdvanceRecordServiceTest {
         amount = 2000,
         createdBy = "TEST",
         createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.DR,
       )
 
       whenever(
@@ -1241,6 +1246,7 @@ class AdvanceRecordServiceTest {
         amount = 30L,
         createdBy = "",
         createdAt = today,
+        writeOffAccountPostingType = PostingType.DR,
       )
 
       whenever(
@@ -1292,6 +1298,37 @@ class AdvanceRecordServiceTest {
       val accountBalance = advanceRecordService.calculateAdvanceBalance(advanceEntity)
 
       assertThat(accountBalance).isEqualTo(advanceEntity.amount)
+    }
+
+    @Test
+    fun `should calculate the advance balance where there is a writeoff and a refund`() {
+      val writeOffOne = AdvanceWriteOffEntity(
+        advanceRecordId = advanceEntity.id,
+        amount = 2000,
+        createdBy = "TEST",
+        createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.DR,
+      )
+
+      val writeOffTwo = AdvanceWriteOffEntity(
+        advanceRecordId = advanceEntity.id,
+        amount = 1000,
+        createdBy = "TEST",
+        createdAt = Instant.now(),
+        writeOffAccountPostingType = PostingType.CR,
+      )
+
+      whenever(
+        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceEntity.id),
+      ).thenReturn(listOf(advancePaymentCreditToPrisoner))
+
+      whenever(
+        advanceWriteOffRepository.findByAdvanceRecordId(advanceEntity.id),
+      ).thenReturn(listOf(writeOffOne, writeOffTwo))
+
+      val accountBalance = advanceRecordService.calculateAdvanceBalance(advanceEntity)
+
+      assertThat(accountBalance).isEqualTo(advanceAmount - 1000L)
     }
   }
 
@@ -1552,6 +1589,75 @@ class AdvanceRecordServiceTest {
   }
 
   @Nested
+  inner class WriteOffRefunds {
+
+    val advanceWriteOffRefundRequest = AdvanceWriteOffRequest(
+      writeOffDateTime = Instant.now(),
+      writtenOffBy = "TEST",
+      writtenOffAmount = advanceEntity.amount,
+      writeOffAccountPostingType = PostingType.CR,
+    )
+
+    var advanceRecordResponse: AdvanceRecordResponse? = null
+
+    var writeOffEntityCaptor: KArgumentCaptor<AdvanceWriteOffEntity> = argumentCaptor<AdvanceWriteOffEntity>()
+
+    var advanceEntityCaptor: KArgumentCaptor<AdvanceRecordEntity> = argumentCaptor<AdvanceRecordEntity>()
+
+    val writtenOffAdvanceEntity = advanceEntity.copy(status = AdvanceStatus.WRITTEN_OFF, id = UUID.randomUUID())
+
+    val advanceWriteOffEntity = AdvanceWriteOffEntity(
+      advanceRecordId = writtenOffAdvanceEntity.id,
+      amount = writtenOffAdvanceEntity.amount,
+      createdBy = "TEST",
+      createdAt = Instant.now(),
+      writeOffAccountPostingType = PostingType.DR,
+    )
+
+    @BeforeEach
+    fun setup() {
+      whenever { advanceRecordRepository.getAdvanceRecordEntityById(writtenOffAdvanceEntity.id) }.thenReturn(
+        writtenOffAdvanceEntity,
+      )
+
+      whenever(advanceRecordRepository.save(advanceEntityCaptor.capture())).thenAnswer { it.arguments[0] }
+
+      whenever(advanceWriteOffRepository.save(writeOffEntityCaptor.capture())).thenAnswer { it.arguments[0] }
+
+      val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
+        advanceRecord = writtenOffAdvanceEntity,
+        transactionId = UUID.randomUUID(),
+        prisonerPostingType = PostingType.CR,
+        amount = writtenOffAdvanceEntity.amount,
+        timestamp = Instant.now(),
+        createdBy = "TEST",
+      )
+
+      whenever(
+        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id),
+      ).thenReturn(listOf(advancePaymentCreditToPrisoner))
+
+      whenever(
+        advanceWriteOffRepository.findByAdvanceRecordId(
+          writtenOffAdvanceEntity.id,
+        ),
+      ).thenReturn(listOf(advanceWriteOffEntity))
+
+      advanceRecordResponse = advanceRecordService.writeOffAdvance(writtenOffAdvanceEntity.id, advanceWriteOffRefundRequest)
+    }
+
+    @Test
+    fun `should update the advance status when refunding a written off advance`() {
+      val captureUpdatedAdvance = advanceEntityCaptor.firstValue
+
+      assertThat(captureUpdatedAdvance.status).isEqualTo(AdvanceStatus.ACTIVE)
+
+      assertThat(advanceRecordResponse?.amount).isEqualTo(writtenOffAdvanceEntity.amount)
+      assertThat(advanceRecordResponse?.status).isEqualTo(AdvanceStatus.ACTIVE)
+    }
+  }
+
+  @Nested
   inner class WriteOffAdvanceWithRepayments {
     val advanceId: UUID = UUID.randomUUID()
 
@@ -1743,6 +1849,36 @@ class AdvanceRecordServiceTest {
       }
 
       assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
+      assertThat(errorResponse.message).contains("Write off amount should be less then or equal to the outstanding balance")
+    }
+
+    @Test
+    fun `Should throw a bad request if the written off refund will make the balance greater than the initial advance amount`() {
+      val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
+        advanceRecord = advanceEntity,
+        transactionId = UUID.randomUUID(),
+        prisonerPostingType = PostingType.CR,
+        amount = advanceEntity.amount,
+        timestamp = Instant.now(),
+        createdBy = "TEST",
+      )
+
+      whenever(
+        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceEntity.id),
+      ).thenReturn(listOf(advancePaymentCreditToPrisoner))
+
+      val writeOffRefundRequest = advanceWriteOffRequest.copy(writtenOffAmount = 1L, writeOffAccountPostingType = PostingType.CR)
+
+      whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
+        advanceEntity,
+      )
+
+      val errorResponse = assertThrows<CustomException> {
+        advanceRecordService.writeOffAdvance(advanceId, writeOffRefundRequest)
+      }
+
+      assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
+      assertThat(errorResponse.message).contains("Write off refund can not make the balance greater than the initial advance amount")
     }
   }
 

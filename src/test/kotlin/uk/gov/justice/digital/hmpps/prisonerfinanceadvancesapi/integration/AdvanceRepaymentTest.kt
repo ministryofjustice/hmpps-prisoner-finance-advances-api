@@ -13,7 +13,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wirem
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.ErrorResponse
@@ -193,7 +192,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       createdBy = "TEST",
       description = "Test description",
       entrySequence = 2,
-      prisonerPostingType = PostingType.CR,
+      isReversal = true,
     )
 
     generalLedgerApi.stubPostTransaction(
@@ -256,7 +255,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       createdBy = "TEST",
       description = "Test description",
       entrySequence = 2,
-      prisonerPostingType = PostingType.CR,
+      isReversal = true,
     )
 
     generalLedgerApi.stubPostTransaction(
@@ -330,7 +329,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       createdBy = "TEST",
       description = "Test description",
       entrySequence = 2,
-      prisonerPostingType = PostingType.CR,
+      isReversal = true,
     )
 
     generalLedgerApi.stubPostTransaction(
@@ -386,7 +385,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       createdBy = "TEST",
       description = "Test description",
       entrySequence = 2,
-      prisonerPostingType = PostingType.CR,
+      isReversal = true,
     )
 
     val error = webTestClient.post().uri("/advances/${advanceCreated.id}/repay")

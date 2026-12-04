@@ -14,7 +14,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wirem
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceMigrationRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceWriteOffRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRecordRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
@@ -166,52 +165,6 @@ class IntegrationTestHelpers(
       .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
       .headers(setIdempotencyKey(UUID.randomUUID()))
       .bodyValue(advanceRecordRequest)
-      .exchange()
-      .expectStatus()
-      .isCreated
-      .expectBody<AdvanceRecordResponse>()
-      .returnResult()
-      .responseBody!!
-
-    return responseBody
-  }
-
-  fun migrateAdvance(
-    prisonNumber: String,
-    legacyPaymentProfileId: Long = 1234,
-    legacyInformationNumber: String = "5678",
-    amount: Long,
-    prisonId: String,
-    repaymentAmount: Long,
-    status: AdvanceStatus = AdvanceStatus.ACTIVE,
-    createdOn: Instant = Instant.now(),
-    repaymentStartDate: Instant = Instant.now(),
-    amountOutstanding: Long,
-    migrationTimestamp: Instant,
-    comment: String? = null,
-  ): AdvanceRecordResponse {
-    val advanceMigrationRequest = AdvanceMigrationRequest(
-      legacyPaymentProfileId = legacyPaymentProfileId,
-      legacyInformationNumber = legacyInformationNumber,
-      prisonNumber = prisonNumber,
-      prisonID = prisonId,
-      amountIssued = amount,
-      createdOn = createdOn,
-      repaymentStartDate = repaymentStartDate,
-      repaymentAmount = repaymentAmount,
-      reference = "REF",
-      createdBy = "USER",
-      status = status,
-      amountOutstanding = amountOutstanding,
-      migrationTimestamp = migrationTimestamp,
-      comment = comment,
-      legacyTransactionId = null,
-    )
-
-    val responseBody = webTestClient.post().uri("/migrate/advances")
-      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
-      .headers(setIdempotencyKey(UUID.randomUUID()))
-      .bodyValue(advanceMigrationRequest)
       .exchange()
       .expectStatus()
       .isCreated

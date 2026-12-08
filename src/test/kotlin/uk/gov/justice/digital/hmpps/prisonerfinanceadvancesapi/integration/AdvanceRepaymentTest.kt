@@ -363,6 +363,74 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
   }
 
   @Test
+  fun `Should return 201 when the same payment is sent multiple time and not create a new record`() {
+    val advanceCreated = this.integrationTestHelpers.createAdvance(
+      prisonNumber = prisonerNumber,
+      legacyPaymentProfileId = 123,
+      legacyInformationNumber = "1234",
+      amount = 10,
+      prisonId = prisonId,
+      repaymentAmount = 5,
+      status = AdvanceStatus.ACTIVE,
+      prisonerSubAccountId = prisonerSubAccountId,
+      prisonSubAccountId = prisonSubAccountId,
+      prisonParentAccountId = prisonParentAccountId,
+      prisonerParentAccountId = prisonerParentAccountId,
+    )
+
+    val request = CreateAdvanceRepaymentRequest(
+      amount = advanceCreated.amount,
+      legacyTransactionId = 22222,
+      createdAt = Instant.now(),
+      createdBy = "TEST",
+      description = "Test description",
+      entrySequence = 2,
+    )
+
+    val glUUID = UUID.randomUUID()
+    val idempotencyKey = UUID.randomUUID()
+
+    generalLedgerApi.stubPostTransaction(
+      creditorSubAccountUuid = prisonSubAccountId.toString(),
+      debtorSubAccountUuid = prisonerSubAccountId.toString(),
+      returnUUID = glUUID,
+      amount = request.amount,
+      legacyTransactionId = request.legacyTransactionId.toString(),
+    )
+
+    webTestClient.post().uri("/advances/${advanceCreated.id}/repay")
+      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(idempotencyKey))
+      .bodyValue(request)
+      .exchange()
+      .expectStatus()
+      .isCreated
+      .expectBody<AdvanceRepaymentResponse>()
+      .returnResult()
+      .responseBody!!
+
+    val advanceBalance = this.integrationTestHelpers.getBalance(advanceCreated.id)
+
+    assertThat(advanceBalance.balanceOutstanding).isEqualTo(0)
+    assertThat(advanceBalance.status).isEqualTo(AdvanceStatus.REPAID)
+
+    // idempotent request
+    webTestClient.post().uri("/advances/${advanceCreated.id}/repay")
+      .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(idempotencyKey))
+      .bodyValue(request)
+      .exchange()
+      .expectStatus()
+      .isCreated
+      .expectBody<AdvanceRepaymentResponse>()
+      .returnResult()
+      .responseBody!!
+
+    assertThat(advanceBalance.balanceOutstanding).isEqualTo(0)
+    assertThat(advanceBalance.status).isEqualTo(AdvanceStatus.REPAID)
+  }
+
+  @Test
   fun `should return 400 if a refund would make the outstanding amount greater than issued advance amount`() {
     val advanceCreated = this.integrationTestHelpers.createAdvance(
       prisonNumber = prisonerNumber,

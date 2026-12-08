@@ -21,4 +21,6 @@ interface AdvancePaymentRepository : JpaRepository<AdvancePaymentEntity, UUID> {
   ): Page<AdvancePaymentEntity>
 
   fun findByAdvanceRecordIdAndTimestampAfter(advanceRecordId: UUID, timestamp: Instant): List<AdvancePaymentEntity>
+
+  fun findByIdempotencyKey(idempotencyKey: UUID): AdvancePaymentEntity?
 }

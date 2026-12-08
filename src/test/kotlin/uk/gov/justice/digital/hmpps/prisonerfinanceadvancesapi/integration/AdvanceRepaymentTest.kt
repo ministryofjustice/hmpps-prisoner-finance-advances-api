@@ -363,7 +363,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
   }
 
   @Test
-  fun `Should return 200 when the same payment is sent multiple time and not create a new record`(){
+  fun `Should return 201 when the same payment is sent multiple time and not create a new record`() {
     val advanceCreated = this.integrationTestHelpers.createAdvance(
       prisonNumber = prisonerNumber,
       legacyPaymentProfileId = 123,
@@ -421,7 +421,7 @@ class AdvanceRepaymentTest : IntegrationTestBase() {
       .bodyValue(request)
       .exchange()
       .expectStatus()
-      .isOk
+      .isCreated
       .expectBody<AdvanceRepaymentResponse>()
       .returnResult()
       .responseBody!!

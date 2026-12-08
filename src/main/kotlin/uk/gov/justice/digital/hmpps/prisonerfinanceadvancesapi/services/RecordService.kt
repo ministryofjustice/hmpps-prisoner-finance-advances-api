@@ -283,6 +283,16 @@ class RecordService(
     var advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
       ?: throw CustomException("Advance record not found", status = HttpStatus.NOT_FOUND)
 
+    // skip method if payment already exists for this idempotency key
+    val existingAdvancePayment = advancePaymentRepository.findByIdempotencyKey(idempotencyKey)
+    if (existingAdvancePayment != null) {
+      return existingAdvancePayment.toResponse(
+        legacyTransactionId = repaymentRequest.legacyTransactionId,
+        description = repaymentRequest.description,
+        entrySequence = repaymentRequest.entrySequence,
+      )
+    }
+
     if (repaymentRequest.prisonerPostingType == PostingType.DR &&
       (advance.status == AdvanceStatus.REPAID || advance.status == AdvanceStatus.WRITTEN_OFF)
     ) {

@@ -48,6 +48,9 @@ class AdvancePaymentEntity(
 
   @Column(name = "created_by", nullable = false, unique = false)
   var createdBy: String,
+
+  @Column(name = "idempotency_key", nullable = true, unique = true)
+  var idempotencyKey: UUID?,
 ) {
 
   fun toResponse(legacyTransactionId: Long?, description: String, entrySequence: Int) = AdvanceRepaymentResponse(

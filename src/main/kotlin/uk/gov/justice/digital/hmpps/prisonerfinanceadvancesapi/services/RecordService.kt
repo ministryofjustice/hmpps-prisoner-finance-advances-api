@@ -151,6 +151,7 @@ class RecordService(
       amount = advanceRecordEntity.amount,
       timestamp = advanceRecordEntity.createdOn,
       createdBy = advanceRecordEntity.createdBy,
+      idempotencyKey = idempotencyKey,
     )
 
     lateinit var advance: AdvanceRecordEntity
@@ -323,6 +324,7 @@ class RecordService(
           amount = repaymentRequest.amount,
           timestamp = repaymentRequest.createdAt,
           createdBy = repaymentRequest.createdBy,
+          idempotencyKey = idempotencyKey,
         ),
       ).advancePayment
     } catch (e: DataIntegrityViolationException) {

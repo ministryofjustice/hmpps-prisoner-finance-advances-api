@@ -354,9 +354,15 @@ class RecordService(
   }
 
   @Transactional(rollbackFor = [Exception::class, Error::class])
-  fun writeOffAdvance(advanceId: UUID, request: AdvanceWriteOffRequest): AdvanceRecordResponse {
+  fun writeOffAdvance(advanceId: UUID, request: AdvanceWriteOffRequest, idempotencyKey: UUID?): AdvanceRecordResponse {
     var advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
       ?: throw CustomException("Advance record not found", status = HttpStatus.NOT_FOUND)
+
+    // TODO make this not nullable as soon as Syscon updates their implementation
+    val existingWriteOff = idempotencyKey?.let { advanceWriteOffRepository.getAdvanceWriteOffEntitiesByIdempotencyKey(idempotencyKey) }
+    if (existingWriteOff != null) {
+      return AdvanceRecordResponse.fromEntity(advance)
+    }
 
     if (request.writeOffAccountPostingType == PostingType.DR && advance.status != AdvanceStatus.ACTIVE) {
       throw CustomException("Cannot write off an advance record that is not active", HttpStatus.BAD_REQUEST)
@@ -379,6 +385,7 @@ class RecordService(
         createdBy = request.writtenOffBy,
         createdAt = request.writeOffDateTime,
         writeOffAccountPostingType = request.writeOffAccountPostingType,
+        idempotencyKey = idempotencyKey,
       ),
     )
 

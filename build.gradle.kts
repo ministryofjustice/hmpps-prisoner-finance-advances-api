@@ -72,10 +72,9 @@ tasks {
     description = "Runs unit tests excluding integration tests"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["main"].output + configurations["testRuntimeClasspath"] + sourceSets["test"].output
-//    Currently no tests outside this package
-//    filter {
-//      excludeTestsMatching("uk.gov.justice.digital.hmpps.prisonerfinanceadvancessapi.integration*")
-//    }
+    filter {
+      excludeTestsMatching("uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration*")
+    }
     extensions.configure(JacocoTaskExtension::class) {
       destinationFile = layout.buildDirectory.file("jacoco/unitTest.exec").get().asFile
     }
@@ -85,10 +84,9 @@ tasks {
     description = "Runs the integration tests"
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["main"].output + configurations["testRuntimeClasspath"] + sourceSets["test"].output
-//    Currently no tests outside this package
-//    filter {
-//      includeTestsMatching("uk.gov.justice.digital.hmpps.prisonerfinanceadvancessapi.integration*")
-//    }
+    filter {
+      includeTestsMatching("uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration*")
+    }
     extensions.configure(JacocoTaskExtension::class) {
       destinationFile = layout.buildDirectory.file("jacoco/integrationTest.exec").get().asFile
     }

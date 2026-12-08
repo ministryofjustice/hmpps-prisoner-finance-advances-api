@@ -201,8 +201,20 @@ class AdvanceRecordController(val recordService: RecordService) {
   fun writeOffAdvance(
     @PathVariable advanceId: UUID,
     @RequestBody writeOffRequest: AdvanceWriteOffRequest,
+    // TODO make this not nullable as soon as syscon updates their implementation
+    @Parameter(
+      name = "Idempotency-Key",
+      `in` = ParameterIn.HEADER,
+      required = false,
+      description = "An Idempotency Key to ensure that write-offs are not repeated",
+    )
+    @RequestHeader(
+      "Idempotency-Key",
+      required = false,
+    )
+    @Valid idempotencyKey: UUID? = null,
   ): ResponseEntity<AdvanceRecordResponse> {
-    val writtenOffResponse = recordService.writeOffAdvance(advanceId = advanceId, writeOffRequest)
+    val writtenOffResponse = recordService.writeOffAdvance(advanceId = advanceId, writeOffRequest, idempotencyKey)
     return ResponseEntity.status(HttpStatus.CREATED).body(writtenOffResponse)
   }
 

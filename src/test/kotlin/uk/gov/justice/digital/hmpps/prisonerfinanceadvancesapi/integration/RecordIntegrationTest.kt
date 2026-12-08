@@ -582,6 +582,48 @@ class RecordIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `Should return 201 when a write-off request with the same idempotency key is sent twice`() {
+      val advanceCreated = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "1234",
+        amount = 10,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      val advanceWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = advanceCreated.amount,
+      )
+
+      val idempotencyKey = UUID.randomUUID()
+
+      repeat(2) {
+        val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
+          .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+          .headers(setIdempotencyKey(idempotencyKey))
+          .bodyValue(advanceWriteOffRequest)
+          .exchange()
+          .expectStatus()
+          .isCreated
+          .expectBody<AdvanceRecordResponse>()
+          .returnResult()
+          .responseBody!!
+
+        assertThat(response.status).isEqualTo(AdvanceStatus.WRITTEN_OFF)
+        assertThat(response.updatedAt).isNotNull
+        assertThat(response.id).isEqualTo(advanceCreated.id)
+      }
+    }
+
+    @Test
     fun `Should return 400 when the write off amount is greater then the outstanding balance`() {
       val advanceCreated = integrationTestHelpers.createAdvance(
         prisonNumber = prisonNumber,

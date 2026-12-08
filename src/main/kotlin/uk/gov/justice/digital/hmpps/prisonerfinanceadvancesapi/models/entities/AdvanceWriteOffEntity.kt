@@ -32,4 +32,7 @@ class AdvanceWriteOffEntity(
   @Enumerated(EnumType.STRING)
   @Column(name = "posting_type", nullable = false, unique = false)
   var writeOffAccountPostingType: PostingType,
+
+  @Column(name = "idempotency_key", nullable = true, unique = true)
+  var idempotencyKey: UUID?,
 )

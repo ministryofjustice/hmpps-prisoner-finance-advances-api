@@ -9,4 +9,6 @@ interface AdvanceWriteOffRepository : JpaRepository<AdvanceWriteOffEntity, UUID>
   fun findByAdvanceRecordId(advanceRecordId: UUID): List<AdvanceWriteOffEntity>
 
   fun findByAdvanceRecordIdAndCreatedAtAfter(advanceRecordId: UUID, timestamp: Instant): List<AdvanceWriteOffEntity>
+
+  fun getAdvanceWriteOffEntitiesByIdempotencyKey(idempotencyKey: UUID): AdvanceWriteOffEntity?
 }

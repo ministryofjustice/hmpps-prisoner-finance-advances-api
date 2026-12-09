@@ -728,6 +728,7 @@ class AdvanceRecordServiceTest {
           createdBy = "TEST",
           createdAt = Instant.now(),
           writeOffAccountPostingType = PostingType.DR,
+          idempotencyKey = UUID.randomUUID(),
         )
 
         whenever(advanceWriteOffRepository.findByAdvanceRecordId(writtenOffAdvanceEntity.id)).thenReturn(
@@ -1183,6 +1184,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       val writeOffTwo = AdvanceWriteOffEntity(
@@ -1191,6 +1193,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       whenever(
@@ -1224,6 +1227,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       val writeOffTwo = AdvanceWriteOffEntity(
@@ -1232,6 +1236,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       whenever(
@@ -1316,6 +1321,7 @@ class AdvanceRecordServiceTest {
         createdBy = "",
         createdAt = today,
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       whenever(
@@ -1379,6 +1385,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.DR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       val writeOffTwo = AdvanceWriteOffEntity(
@@ -1387,6 +1394,7 @@ class AdvanceRecordServiceTest {
         createdBy = "TEST",
         createdAt = Instant.now(),
         writeOffAccountPostingType = PostingType.CR,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       whenever(
@@ -1612,8 +1620,7 @@ class AdvanceRecordServiceTest {
       writtenOffAmount = advanceEntity.amount,
     )
 
-    val idempotencyKey = UUID.randomUUID()
-    val advanceId = UUID.randomUUID()
+    val writeOffRequestIdempotency = UUID.randomUUID()
 
     var writeOffAdvanceRecordResponse: AdvanceRecordResponse? = null
 
@@ -1636,7 +1643,7 @@ class AdvanceRecordServiceTest {
         amount = advanceEntity.amount,
         timestamp = Instant.now(),
         createdBy = "TEST",
-        idempotencyKey = idempotencyKey,
+        idempotencyKey = UUID.randomUUID(),
       )
 
       whenever(
@@ -1649,7 +1656,11 @@ class AdvanceRecordServiceTest {
         ),
       ).thenReturn(emptyList())
 
-      writeOffAdvanceRecordResponse = advanceRecordService.writeOffAdvance(advanceId, advanceWriteOffRequest)
+      writeOffAdvanceRecordResponse = advanceRecordService.writeOffAdvance(
+        advanceId = advanceId,
+        request = advanceWriteOffRequest,
+        idempotencyKey = writeOffRequestIdempotency,
+      )
     }
 
     @Test
@@ -1665,6 +1676,7 @@ class AdvanceRecordServiceTest {
       assertThat(writeOffEntity.amount).isEqualTo(advanceWriteOffRequest.writtenOffAmount)
       assertThat(writeOffEntity.createdBy).isEqualTo(advanceWriteOffRequest.writtenOffBy)
       assertThat(writeOffEntity.createdAt).isEqualTo(advanceWriteOffRequest.writeOffDateTime)
+      assertThat(writeOffEntity.idempotencyKey).isEqualTo(writeOffRequestIdempotency)
     }
   }
 
@@ -1694,6 +1706,7 @@ class AdvanceRecordServiceTest {
       createdBy = "TEST",
       createdAt = Instant.now(),
       writeOffAccountPostingType = PostingType.DR,
+      idempotencyKey = UUID.randomUUID(),
     )
 
     val advancePaymentCreditToPrisoner = AdvancePaymentEntity(
@@ -1739,7 +1752,11 @@ class AdvanceRecordServiceTest {
         advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(writtenOffAdvanceEntity.id),
       ).thenReturn(listOf(advancePaymentCreditToPrisoner))
 
-      advanceRecordResponse = advanceRecordService.writeOffAdvance(writtenOffAdvanceEntity.id, advanceWriteOffRefundRequest)
+      advanceRecordResponse = advanceRecordService.writeOffAdvance(
+        advanceId = writtenOffAdvanceEntity.id,
+        request = advanceWriteOffRefundRequest,
+        idempotencyKey = UUID.randomUUID(),
+      )
 
       val captureUpdatedAdvance = advanceEntityCaptor.firstValue
 
@@ -1765,7 +1782,11 @@ class AdvanceRecordServiceTest {
         advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(paidOffAdvanceEntity.id),
       ).thenReturn(listOf(advancePaymentCreditToPrisoner, advancePaymentDebitToPrisoner))
 
-      advanceRecordResponse = advanceRecordService.writeOffAdvance(paidOffAdvanceEntity.id, advanceWriteOffRefundRequest)
+      advanceRecordResponse = advanceRecordService.writeOffAdvance(
+        advanceId = paidOffAdvanceEntity.id,
+        request = advanceWriteOffRefundRequest,
+        idempotencyKey = UUID.randomUUID(),
+      )
 
       val captureUpdatedAdvance = advanceEntityCaptor.firstValue
 
@@ -1831,7 +1852,11 @@ class AdvanceRecordServiceTest {
         writtenOffAmount = 8000,
       )
 
-      writeOffResponse = advanceRecordService.writeOffAdvance(advanceId, advanceWriteOffRequest)
+      writeOffResponse = advanceRecordService.writeOffAdvance(
+        advanceId = advanceId,
+        request = advanceWriteOffRequest,
+        idempotencyKey = UUID.randomUUID(),
+      )
 
       val writeOffEntity = writeOffEntityCaptor.firstValue
       assertThat(writeOffEntity.amount).isEqualTo(advanceWriteOffRequest.writtenOffAmount)
@@ -1866,7 +1891,11 @@ class AdvanceRecordServiceTest {
         writtenOffAmount = 2000,
       )
 
-      writeOffResponse = advanceRecordService.writeOffAdvance(advanceId, advanceWriteOffRequest)
+      writeOffResponse = advanceRecordService.writeOffAdvance(
+        advanceId = advanceId,
+        request = advanceWriteOffRequest,
+        idempotencyKey = UUID.randomUUID(),
+      )
 
       val writeOffEntity = writeOffEntityCaptor.firstValue
       assertThat(writeOffEntity.amount).isEqualTo(advanceWriteOffRequest.writtenOffAmount)
@@ -1893,7 +1922,11 @@ class AdvanceRecordServiceTest {
       )
 
       val errorResponse = assertThrows<CustomException> {
-        advanceRecordService.writeOffAdvance(advanceId, advanceWriteOffRequest)
+        advanceRecordService.writeOffAdvance(
+          advanceId = advanceId,
+          request = advanceWriteOffRequest,
+          idempotencyKey = UUID.randomUUID(),
+        )
       }
 
       assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
@@ -1931,7 +1964,11 @@ class AdvanceRecordServiceTest {
       )
 
       val errorResponse = assertThrows<CustomException> {
-        advanceRecordService.writeOffAdvance(advanceId, overpaidWriteOffRequest)
+        advanceRecordService.writeOffAdvance(
+          advanceId = advanceId,
+          request = overpaidWriteOffRequest,
+          idempotencyKey = UUID.randomUUID(),
+        )
       }
 
       assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
@@ -1970,7 +2007,11 @@ class AdvanceRecordServiceTest {
       )
 
       val errorResponse = assertThrows<CustomException> {
-        advanceRecordService.writeOffAdvance(advanceId, overpaidWriteOffRequest)
+        advanceRecordService.writeOffAdvance(
+          advanceId = advanceId,
+          request = overpaidWriteOffRequest,
+          idempotencyKey = UUID.randomUUID(),
+        )
       }
 
       assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
@@ -2003,11 +2044,56 @@ class AdvanceRecordServiceTest {
       )
 
       val errorResponse = assertThrows<CustomException> {
-        advanceRecordService.writeOffAdvance(advanceId, writeOffRefundRequest)
+        advanceRecordService.writeOffAdvance(
+          advanceId = advanceId,
+          request = writeOffRefundRequest,
+          idempotencyKey = UUID.randomUUID(),
+        )
       }
 
       assertThat(errorResponse.status).isEqualTo(HttpStatus.BAD_REQUEST)
       assertThat(errorResponse.message).contains("Write off refund can not make the balance greater than the initial advance amount")
+    }
+  }
+
+  @Nested
+  inner class WriteOffIdempotency {
+
+    val advanceWriteOffRequest = AdvanceWriteOffRequest(
+      writeOffDateTime = Instant.now(),
+      writtenOffBy = "TEST",
+      writtenOffAmount = advanceEntity.amount,
+    )
+
+    val writeOffRequestIdempotency = UUID.randomUUID()
+
+    val existingWriteOffEntity = AdvanceWriteOffEntity(
+      advanceRecordId = advanceEntity.id,
+      amount = advanceEntity.amount,
+      createdBy = "TEST",
+      createdAt = Instant.now(),
+      writeOffAccountPostingType = PostingType.DR,
+      idempotencyKey = writeOffRequestIdempotency,
+    )
+
+    @Test
+    fun `should return existing write-off when one with the same idempotency key exists`() {
+      whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
+        advanceEntity,
+      )
+
+      whenever { advanceWriteOffRepository.getAdvanceWriteOffEntitiesByIdempotencyKey(writeOffRequestIdempotency) }.thenReturn(existingWriteOffEntity)
+
+      val response = advanceRecordService.writeOffAdvance(
+        advanceId = advanceId,
+        request = advanceWriteOffRequest,
+        idempotencyKey = writeOffRequestIdempotency,
+      )
+
+      assertThat(response).isEqualTo(AdvanceRecordResponse.fromEntity(advanceEntity))
+      verify(advanceRecordRepository, never()).save(any())
+      verify(advanceWriteOffRepository, never()).save(any())
+      verify(generalLedgerApiClient, never()).postTransaction(any(), any())
     }
   }
 

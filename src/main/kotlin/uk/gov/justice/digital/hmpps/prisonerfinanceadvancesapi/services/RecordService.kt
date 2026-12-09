@@ -22,11 +22,13 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.Cr
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AccountAdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceBalanceResponse
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePaymentsAndWriteOffResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentRepository
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceRecordRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.MigrationBalanceRepository
@@ -46,6 +48,7 @@ class RecordService(
   private val generalLedgerApiClient: GeneralLedgerApiClient,
   private val accountResolver: GeneralLedgerAccountResolver,
   private val advanceWriteOffRepository: AdvanceWriteOffRepository,
+  private val advancePaymentsAndWriteOffRepository: AdvancePaymentsAndWriteOffRepository,
   private val migrationBalanceRepository: MigrationBalanceRepository,
 ) {
   private val prisonSubAccountRefAdvances = "1502:ADV"
@@ -425,7 +428,7 @@ class RecordService(
     )
   }
 
-  fun getPrisonerRepayments(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
+  fun getPrisonerRepaymentsOld(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
     val zeroIndexedPage: Int = pageNumber - 1
     val pagedRequest = PageRequest.of(
       zeroIndexedPage,
@@ -446,6 +449,22 @@ class RecordService(
 
     return result.toPageResponse { content ->
       content.map { it.toPrisonerRepaymentResponse() }
+    }
+  }
+
+  fun getPrisonerRepayments(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePaymentsAndWriteOffResponse> {
+    val zeroIndexedPage: Int = pageNumber - 1
+    val pagedRequest = PageRequest.of(
+      zeroIndexedPage,
+      pageSize,
+      Sort.by(
+        Sort.Order.desc("date"),
+        Sort.Order.desc("id"),
+      ),
+    )
+
+    return advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceId, pagedRequest).toPageResponse { content ->
+      content.map { it }
     }
   }
 

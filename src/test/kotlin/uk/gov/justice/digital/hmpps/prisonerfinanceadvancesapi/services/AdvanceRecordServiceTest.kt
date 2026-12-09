@@ -2126,7 +2126,7 @@ class AdvanceRecordServiceTest {
         PageImpl(listOf(paymentEntity)),
       )
 
-      val response = advanceRecordService.getPrisonerRepayments(
+      val response = advanceRecordService.getPrisonerRepaymentsOld(
         advanceId = advanceEntity.id,
         pageNumber = 1,
         pageSize = 25,
@@ -2149,7 +2149,7 @@ class AdvanceRecordServiceTest {
       whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(null)
 
       val error = assertThrows<CustomException> {
-        advanceRecordService.getPrisonerRepayments(
+        advanceRecordService.getPrisonerRepaymentsOld(
           advanceId = advanceId,
           pageNumber = 1,
           pageSize = 25,

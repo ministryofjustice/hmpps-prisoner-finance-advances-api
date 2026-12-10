@@ -6,11 +6,20 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
 import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePaymentsAndWriteOffResponse
 import java.util.UUID
 
 
+
 interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEntity, UUID> {
+
+  companion object {
+    val prisonerRepaymentsSort =  Sort.by(
+      Sort.Order.desc("date"),
+      Sort.Order.desc("id"),
+    )
+  }
 
   @Query(
     value = """
@@ -18,11 +27,20 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
         p.id as id,
         p.timestamp AS date,
         p.amount AS amount,
-        'Repayment' AS description,
+        case when 
+            -- Advance Credit to prisoner is only possible if it's the first payment and it's not a migration
+            abm.id is null and
+            p.posting_type = 'CR' and 
+            ROW_NUMBER() over (order by p.timestamp) = 1
+            then 'Advance Credit'
+            when p.posting_type = 'CR' then 'Reversal payment'
+            else 'Repayment' end
+          AS description,
         p.created_by AS createdBy,
         ar.prison_id AS location
       FROM advance_record_payments p
       JOIN advance_records ar ON ar.advance_id = p.advance_record_id
+      LEFT JOIN advance_balance_migrations abm on abm.advance_record_id = ar.advance_id
       WHERE p.advance_record_id = :advanceId
 
       UNION ALL
@@ -31,7 +49,7 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
         w.id,
         w.created_at AS date,
         w.amount AS amount,
-        'Write-off' AS description,
+        case when w.posting_type = 'DR' then 'Write-off' else 'Reversal write-off' end AS description,
         w.created_by AS createdBy,
         ar.prison_id AS location
       FROM advance_write_off w

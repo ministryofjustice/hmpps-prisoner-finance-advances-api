@@ -46,6 +46,8 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.Cr
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentRepository
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepository
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepositoryTest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceRecordRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.MigrationBalanceRepository
@@ -63,6 +65,9 @@ class AdvanceRecordServiceTest {
 
   @Mock
   lateinit var migrationBalanceRepository: MigrationBalanceRepository
+
+  @Mock
+  lateinit var advancePaymentsAndWriteOffRepository: AdvancePaymentsAndWriteOffRepository
 
   @Mock
   lateinit var advancePaymentRepository: AdvancePaymentRepository
@@ -97,6 +102,7 @@ class AdvanceRecordServiceTest {
       accountResolver = accountResolver,
       advanceWriteOffRepository = advanceWriteOffRepository,
       migrationBalanceRepository = migrationBalanceRepository,
+      advancePaymentsAndWriteOffRepository = advancePaymentsAndWriteOffRepository
     )
   }
 

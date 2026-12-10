@@ -457,10 +457,7 @@ class RecordService(
     val pagedRequest = PageRequest.of(
       zeroIndexedPage,
       pageSize,
-      Sort.by(
-        Sort.Order.desc("date"),
-        Sort.Order.desc("id"),
-      ),
+      AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort,
     )
 
     return advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceId, pagedRequest).toPageResponse { content ->

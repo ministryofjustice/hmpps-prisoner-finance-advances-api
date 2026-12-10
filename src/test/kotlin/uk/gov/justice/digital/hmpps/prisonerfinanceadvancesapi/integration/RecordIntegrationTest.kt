@@ -336,6 +336,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(advanceWriteOffRequest)
         .exchange()
         .expectStatus()
@@ -383,6 +384,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val advanceRecordResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(refundWriteOffRequest)
         .exchange()
         .expectStatus()
@@ -422,6 +424,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(advanceWriteOffRequest)
         .exchange()
         .expectStatus()
@@ -468,6 +471,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRefundRequest)
         .exchange()
@@ -516,6 +520,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val advanceRecord = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRefundRequest)
         .exchange()
@@ -552,6 +557,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val responseOne = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(advanceWriteOffRequestOne)
         .exchange()
         .expectStatus()
@@ -570,6 +576,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val responseTwo = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(advanceWriteOffRequestTwo)
         .exchange()
         .expectStatus()
@@ -647,6 +654,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val response = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(advanceWriteOffRequest)
         .exchange()
         .expectStatus()
@@ -686,6 +694,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val error = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRequest)
         .exchange()
@@ -709,6 +718,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val error = webTestClient.post().uri("/advances/INVALID/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRequest)
         .exchange()
@@ -723,9 +733,33 @@ class RecordIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
+    fun `should return 400 if the idempotencyKey is missing`() {
+      val advanceWriteOffRequest = AdvanceWriteOffRequest(
+        writeOffDateTime = Instant.now(),
+        writtenOffBy = "TEST",
+        writtenOffAmount = 10L,
+      )
+
+      val error = webTestClient.post().uri("/advances/${UUID.randomUUID()}/write-off")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .header("Content-Type", "application/json")
+        .bodyValue(advanceWriteOffRequest)
+        .exchange()
+        .expectStatus()
+        .isBadRequest
+        .expectBody<ErrorResponse>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(error.status).isEqualTo(400)
+      assertThat(error.developerMessage).isEqualTo("Required request header 'Idempotency-Key' for method parameter type UUID is not present")
+    }
+
+    @Test
     fun `should return 400 if the body is invalid`() {
       val error = webTestClient.post().uri("/advances/${UUID.randomUUID()}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue("{\"hello\": \"world\"}")
         .exchange()
@@ -764,6 +798,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
 
       val errorResponse = webTestClient.post().uri("/advances/${advanceCreated.id}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .bodyValue(refundWriteOffRequest)
         .exchange()
         .expectStatus()
@@ -788,6 +823,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
       )
       webTestClient.post().uri("/advances/${UUID.randomUUID()}/write-off")
         .headers(setAuthorisation(roles = listOf(role)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRequest)
         .exchange()
@@ -803,6 +839,7 @@ class RecordIntegrationTest : IntegrationTestBase() {
       )
       val response = webTestClient.post().uri("/advances/${UUID.randomUUID()}/write-off")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+        .headers(setIdempotencyKey(UUID.randomUUID()))
         .header("Content-Type", "application/json")
         .bodyValue(advanceWriteOffRequest)
         .exchange()

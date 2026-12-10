@@ -92,6 +92,7 @@ class IntegrationTestHelpers(
 
     webTestClient.post().uri("/advances/$advanceId/write-off")
       .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RW)))
+      .headers(setIdempotencyKey(UUID.randomUUID()))
       .bodyValue(advanceWriteOffRequest)
       .exchange()
       .expectStatus()

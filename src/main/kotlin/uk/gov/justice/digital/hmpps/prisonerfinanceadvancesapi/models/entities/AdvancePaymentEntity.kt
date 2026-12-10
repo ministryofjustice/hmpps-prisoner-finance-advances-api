@@ -11,7 +11,6 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import java.time.Instant
 import java.util.UUID
@@ -63,15 +62,5 @@ class AdvancePaymentEntity(
     transactionId = this.transactionId,
     description = description,
     entrySequence = entrySequence,
-  )
-
-  fun toPrisonerRepaymentResponse() = AdvancePrisonerRepaymentResponse(
-    id = this.id,
-    advanceId = this.advanceRecord.id,
-    amount = this.amount,
-    createdAt = this.timestamp,
-    createdBy = this.createdBy,
-    transactionId = this.transactionId,
-    location = this.advanceRecord.prisonID,
   )
 }

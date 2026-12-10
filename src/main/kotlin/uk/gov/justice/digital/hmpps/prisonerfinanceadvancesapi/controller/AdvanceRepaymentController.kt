@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.config.ROLE_PRISONER_FINANCE__ADVANCES__RO
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.config.ROLE_PRISONER_FINANCE__ADVANCES__RW
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePaymentsAndWriteOffResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
@@ -139,7 +138,7 @@ class AdvanceRepaymentController(
     @PathVariable advanceId: UUID,
     @RequestParam @Min(1) pageNumber: Int = 1,
     @RequestParam @Min(1) pageSize: Int = 25,
-  ): ResponseEntity<PagedResponse<AdvancePaymentsAndWriteOffResponse>> {
+  ): ResponseEntity<PagedResponse<AdvancePrisonerRepaymentResponse>> {
     val prisonerRepayments = recordService.getPrisonerRepayments(advanceId, pageNumber, pageSize)
 
     return ResponseEntity.ok().body(prisonerRepayments)

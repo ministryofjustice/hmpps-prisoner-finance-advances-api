@@ -43,11 +43,11 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.Ad
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceWriteOffRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRecordRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepository
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepositoryTest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceRecordRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.MigrationBalanceRepository
@@ -102,7 +102,7 @@ class AdvanceRecordServiceTest {
       accountResolver = accountResolver,
       advanceWriteOffRepository = advanceWriteOffRepository,
       migrationBalanceRepository = migrationBalanceRepository,
-      advancePaymentsAndWriteOffRepository = advancePaymentsAndWriteOffRepository
+      advancePaymentsAndWriteOffRepository = advancePaymentsAndWriteOffRepository,
     )
   }
 
@@ -2110,29 +2110,28 @@ class AdvanceRecordServiceTest {
     fun `should call api and return paged response`() {
       val pageCaptor = argumentCaptor<Pageable>()
 
-      val paymentEntity = AdvancePaymentEntity(
-        advanceRecord = advanceEntity,
-        transactionId = UUID.randomUUID(),
-        prisonerPostingType = PostingType.DR,
+      val paymentResponse = AdvancePrisonerRepaymentResponse(
+        createdAt = Instant.now(),
         amount = 1,
-        timestamp = Instant.now(),
+        description = "TEST",
         createdBy = "TEST",
-        idempotencyKey = UUID.randomUUID(),
+        location = "LEI",
+        id = UUID.randomUUID(),
+        advanceId = advanceId,
       )
 
       whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(mock())
 
       whenever(
-        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordIdAndPrisonerPostingType(
-          advanceRecordId = eq(advanceEntity.id),
-          prisonerPostingType = eq(PostingType.DR),
+        advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(
+          advanceId = eq(advanceEntity.id),
           pageable = pageCaptor.capture(),
         ),
       ).thenReturn(
-        PageImpl(listOf(paymentEntity)),
+        PageImpl(listOf(paymentResponse)),
       )
 
-      val response = advanceRecordService.getPrisonerRepaymentsOld(
+      val response = advanceRecordService.getPrisonerRepayments(
         advanceId = advanceEntity.id,
         pageNumber = 1,
         pageSize = 25,
@@ -2140,8 +2139,7 @@ class AdvanceRecordServiceTest {
 
       assertThat(response.content).hasSize(1)
 
-      assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
-      assertThat(response.content[0].id).isEqualTo(paymentEntity.id)
+      assertThat(response.content[0]).isEqualTo(paymentResponse)
 
       val pageReq = pageCaptor.firstValue
 
@@ -2155,7 +2153,7 @@ class AdvanceRecordServiceTest {
       whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(null)
 
       val error = assertThrows<CustomException> {
-        advanceRecordService.getPrisonerRepaymentsOld(
+        advanceRecordService.getPrisonerRepayments(
           advanceId = advanceId,
           pageNumber = 1,
           pageSize = 25,

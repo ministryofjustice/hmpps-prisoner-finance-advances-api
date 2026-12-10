@@ -1,22 +1,20 @@
 package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories
 
 import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
-import org.springframework.data.domain.Pageable
-import org.springframework.data.domain.Sort
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePaymentsAndWriteOffResponse
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import java.util.UUID
-
-
 
 interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEntity, UUID> {
 
   companion object {
-    val prisonerRepaymentsSort =  Sort.by(
-      Sort.Order.desc("date"),
+    val prisonerRepaymentsSort = Sort.by(
+      Sort.Order.desc("createdAt"),
       Sort.Order.desc("id"),
     )
   }
@@ -25,7 +23,8 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
     value = """
       SELECT
         p.id as id,
-        p.timestamp AS date,
+        p.advance_record_id as advance_id,
+        p.timestamp AS createdAt,
         p.amount AS amount,
         case when 
             -- Advance Credit to prisoner is only possible if it's the first payment and it's not a migration
@@ -47,7 +46,8 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
 
       SELECT 
         w.id,
-        w.created_at AS date,
+        w.advance_record_id as advance_id,
+        w.created_at AS createdAt,
         w.amount AS amount,
         case when w.posting_type = 'DR' then 'Write-off' else 'Reversal write-off' end AS description,
         w.created_by AS createdBy,
@@ -66,5 +66,5 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
   fun getPaymentsByAdvanceId(
     @Param("advanceId") advanceId: UUID,
     pageable: Pageable,
-    ): Page<AdvancePaymentsAndWriteOffResponse>
+  ): Page<AdvancePrisonerRepaymentResponse>
 }

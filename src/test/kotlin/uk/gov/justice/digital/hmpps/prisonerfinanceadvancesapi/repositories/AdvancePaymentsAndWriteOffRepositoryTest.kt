@@ -26,7 +26,8 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   @Autowired val advancePaymentRepository: AdvancePaymentRepository,
   @Autowired val advanceWriteOffRepository: AdvanceWriteOffRepository,
   @Autowired val advanceRecordRepository: AdvanceRecordRepository,
-  @Autowired val advancePaymentsAndWriteOffRepository: AdvancePaymentsAndWriteOffRepository) {
+  @Autowired val advancePaymentsAndWriteOffRepository: AdvancePaymentsAndWriteOffRepository,
+) {
 
   val advanceEntity = AdvanceRecordEntity(
     legacyPaymentProfileId = 123,
@@ -54,7 +55,8 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   val pageable = PageRequest.of(
     0,
     10,
-    AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort)
+    AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort,
+  )
 
   private fun createRepaymentEntity(timestamp: Instant, postingType: PostingType = PostingType.DR, amount: Long = 1) = AdvancePaymentEntity(
     advanceRecord = advanceEntity,
@@ -84,7 +86,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return no records when there aren't any`(){
+  fun `should return no records when there aren't any`() {
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(UUID.randomUUID(), pageable)
 
     assertThat(response.content).hasSize(0)
@@ -93,7 +95,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return payments when there are`(){
+  fun `should return payments when there are`() {
     val now = Instant.now()
     val oldestPayment = createRepaymentEntity(now)
     val newestPayment = createRepaymentEntity(now.plusSeconds(120))
@@ -114,12 +116,13 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     assertThat(response.content[0].amount).isEqualTo(newestPayment.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newestPayment.createdBy)
     assertThat(response.content[0].description).isEqualTo("Repayment")
-    assertThat(response.content[0].date).isEqualTo(newestPayment.timestamp)
+    assertThat(response.content[0].createdAt).isEqualTo(newestPayment.timestamp)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+    assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
   }
 
   @Test
-  fun `should return write-offs when there are`(){
+  fun `should return write-offs when there are`() {
     val now = Instant.now()
     val oldestWriteOff = createWriteOffEntity(now)
     val newestWriteOff = createWriteOffEntity(now.plusSeconds(120))
@@ -140,12 +143,13 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     assertThat(response.content[0].amount).isEqualTo(newestWriteOff.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newestWriteOff.createdBy)
     assertThat(response.content[0].description).isEqualTo("Write-off")
-    assertThat(response.content[0].date).isEqualTo(newestWriteOff.createdAt)
+    assertThat(response.content[0].createdAt).isEqualTo(newestWriteOff.createdAt)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+    assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
   }
 
   @Test
-  fun `should return both write-offs and payments ordered correctly`(){
+  fun `should return both write-offs and payments ordered correctly`() {
     val now = Instant.now()
 
     val oldest = createRepaymentEntity(now)
@@ -170,12 +174,13 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     assertThat(response.content[0].amount).isEqualTo(newest.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newest.createdBy)
     assertThat(response.content[0].description).isEqualTo("Write-off")
-    assertThat(response.content[0].date).isEqualTo(newest.createdAt)
+    assertThat(response.content[0].createdAt).isEqualTo(newest.createdAt)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+    assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
   }
 
   @Test
-  fun `should return fall back to order by id when they have the same timestamp`(){
+  fun `should return fall back to order by id when they have the same timestamp`() {
     val now = Instant.now()
     val payment = createRepaymentEntity(now)
     val writeOff = createWriteOffEntity(now)
@@ -197,8 +202,8 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return second page`(){
-    repeat (11) {
+  fun `should return second page`() {
+    repeat(11) {
       val payment = createRepaymentEntity(Instant.now())
       advancePaymentRepository.saveAndFlush(payment)
     }
@@ -206,7 +211,8 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     val secondPageRequest = PageRequest.of(
       1,
       10,
-      AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort)
+      AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort,
+    )
 
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceEntity.id, secondPageRequest)
 
@@ -218,13 +224,13 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   @ParameterizedTest
   @CsvSource(
     "DR, Write-off",
-    "CR, Reversal write-off"
+    "CR, Reversal write-off",
   )
   fun `Should return correct write-off description`(postingType: PostingType, expectedDescription: String) {
     val now = Instant.now()
     val writeOff = createWriteOffEntity(now, postingType)
 
-    advanceWriteOffRepository.saveAndFlush( writeOff)
+    advanceWriteOffRepository.saveAndFlush(writeOff)
 
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceEntity.id, pageable)
 
@@ -237,12 +243,13 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     assertThat(response.content[0].amount).isEqualTo(writeOff.amount)
     assertThat(response.content[0].createdBy).isEqualTo(writeOff.createdBy)
     assertThat(response.content[0].description).isEqualTo(expectedDescription)
-    assertThat(response.content[0].date).isEqualTo(writeOff.createdAt)
+    assertThat(response.content[0].createdAt).isEqualTo(writeOff.createdAt)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+    assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
   }
 
   @Test
-  fun `should return correct advance credit to prisoner description when the advance is not a migration`(){
+  fun `should return correct advance credit to prisoner description when the advance is not a migration`() {
     val now = Instant.now()
     val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
 
@@ -254,7 +261,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return correct advance reversal to prisoner description when the advance is a migration`(){
+  fun `should return correct advance reversal to prisoner description when the advance is a migration`() {
     val now = Instant.now()
     val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
 
@@ -267,11 +274,10 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return correct advance reversal to prisoner description in between payments`(){
+  fun `should return correct advance reversal to prisoner description in between payments`() {
     val now = Instant.now()
     val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
     val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.CR, advanceEntity.amount)
-
 
     advancePaymentRepository.saveAllAndFlush(listOf(firstCreditToPrisoner, reversalToPrisoner))
 
@@ -282,11 +288,10 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
   }
 
   @Test
-  fun `should return correct advance repayments to prisoner description in between payments`(){
+  fun `should return correct advance repayments to prisoner description in between payments`() {
     val now = Instant.now()
     val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
     val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.DR, advanceEntity.amount)
-
 
     advancePaymentRepository.saveAllAndFlush(listOf(firstCreditToPrisoner, reversalToPrisoner))
 

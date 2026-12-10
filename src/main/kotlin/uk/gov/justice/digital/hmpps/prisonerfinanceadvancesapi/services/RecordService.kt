@@ -22,7 +22,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.Cr
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.CreateAdvanceRepaymentRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AccountAdvanceBalanceResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceBalanceResponse
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePaymentsAndWriteOffResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
@@ -428,37 +427,18 @@ class RecordService(
     )
   }
 
-  fun getPrisonerRepaymentsOld(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
-    val zeroIndexedPage: Int = pageNumber - 1
-    val pagedRequest = PageRequest.of(
-      zeroIndexedPage,
-      pageSize,
-      Sort.by(
-        Sort.Order.desc("timestamp"),
-        Sort.Order.desc("id"),
-      ),
-    )
-
-    advanceRecordRepository.getAdvanceRecordEntityById(advanceId) ?: throw CustomException("No record found with id $advanceId", HttpStatus.NOT_FOUND)
-
-    val result = advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordIdAndPrisonerPostingType(
-      advanceRecordId = advanceId,
-      prisonerPostingType = PostingType.DR,
-      pageable = pagedRequest,
-    )
-
-    return result.toPageResponse { content ->
-      content.map { it.toPrisonerRepaymentResponse() }
-    }
-  }
-
-  fun getPrisonerRepayments(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePaymentsAndWriteOffResponse> {
+  fun getPrisonerRepayments(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
     val zeroIndexedPage: Int = pageNumber - 1
     val pagedRequest = PageRequest.of(
       zeroIndexedPage,
       pageSize,
       AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort,
     )
+
+    val advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
+    if (advance == null) {
+      throw CustomException("No record found for id $advanceId", HttpStatus.NOT_FOUND)
+    }
 
     return advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceId, pagedRequest).toPageResponse { content ->
       content.map { it }

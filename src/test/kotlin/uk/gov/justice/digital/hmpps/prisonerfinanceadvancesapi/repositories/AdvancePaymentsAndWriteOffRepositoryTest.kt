@@ -115,7 +115,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
     assertThat(response.content[0].amount).isEqualTo(newestPayment.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newestPayment.createdBy)
-    assertThat(response.content[0].description).isEqualTo("Repayment")
+    assertThat(response.content[0].description).isEqualTo("Payment")
     assertThat(response.content[0].createdAt).isEqualTo(newestPayment.timestamp)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
     assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
@@ -142,7 +142,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
     assertThat(response.content[0].amount).isEqualTo(newestWriteOff.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newestWriteOff.createdBy)
-    assertThat(response.content[0].description).isEqualTo("Write-off")
+    assertThat(response.content[0].description).isEqualTo("Written off")
     assertThat(response.content[0].createdAt).isEqualTo(newestWriteOff.createdAt)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
     assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
@@ -173,7 +173,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
     assertThat(response.content[0].amount).isEqualTo(newest.amount)
     assertThat(response.content[0].createdBy).isEqualTo(newest.createdBy)
-    assertThat(response.content[0].description).isEqualTo("Write-off")
+    assertThat(response.content[0].description).isEqualTo("Written off")
     assertThat(response.content[0].createdAt).isEqualTo(newest.createdAt)
     assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
     assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
@@ -223,8 +223,8 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
   @ParameterizedTest
   @CsvSource(
-    "DR, Write-off",
-    "CR, Reversal write-off",
+    "DR, Written off",
+    "CR, Reversal written off",
   )
   fun `Should return correct write-off description`(postingType: PostingType, expectedDescription: String) {
     val now = Instant.now()
@@ -257,7 +257,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceEntity.id, pageable)
 
-    assertThat(response.content[0].description).isEqualTo("Advance Credit")
+    assertThat(response.content[0].description).isEqualTo("Advance credit")
   }
 
   @Test
@@ -284,7 +284,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceEntity.id, pageable)
 
     assertThat(response.content[0].description).isEqualTo("Reversal payment")
-    assertThat(response.content[1].description).isEqualTo("Advance Credit")
+    assertThat(response.content[1].description).isEqualTo("Advance credit")
   }
 
   @Test
@@ -297,7 +297,7 @@ class AdvancePaymentsAndWriteOffRepositoryTest(
 
     val response = advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceEntity.id, pageable)
 
-    assertThat(response.content[0].description).isEqualTo("Repayment")
-    assertThat(response.content[1].description).isEqualTo("Advance Credit")
+    assertThat(response.content[0].description).isEqualTo("Payment")
+    assertThat(response.content[1].description).isEqualTo("Advance credit")
   }
 }

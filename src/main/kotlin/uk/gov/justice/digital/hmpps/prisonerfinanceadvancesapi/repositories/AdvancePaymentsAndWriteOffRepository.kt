@@ -31,9 +31,9 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
             abm.id is null and
             p.posting_type = 'CR' and 
             ROW_NUMBER() over (order by p.timestamp) = 1
-            then 'Advance Credit'
+            then 'Advance credit'
             when p.posting_type = 'CR' then 'Reversal payment'
-            else 'Repayment' end
+            else 'Payment' end
           AS description,
         p.created_by AS createdBy,
         ar.prison_id AS location
@@ -49,7 +49,7 @@ interface AdvancePaymentsAndWriteOffRepository : JpaRepository<AdvanceRecordEnti
         w.advance_record_id as advance_id,
         w.created_at AS createdAt,
         w.amount AS amount,
-        case when w.posting_type = 'DR' then 'Write-off' else 'Reversal write-off' end AS description,
+        case when w.posting_type = 'DR' then 'Written off' else 'Reversal written off' end AS description,
         w.created_by AS createdBy,
         ar.prison_id AS location
       FROM advance_write_off w

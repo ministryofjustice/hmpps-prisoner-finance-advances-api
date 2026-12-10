@@ -278,7 +278,7 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(creditToPrisoner.location).isEqualTo("LEI")
       assertThat(creditToPrisoner.createdAt).isEqualTo(advance.createdOn)
       assertThat(creditToPrisoner.createdBy).isEqualTo(advance.createdBy)
-      assertThat(creditToPrisoner.description).isEqualTo("Advance Credit")
+      assertThat(creditToPrisoner.description).isEqualTo("Advance credit")
     }
 
     @Test
@@ -300,13 +300,13 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
-      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance Credit")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
 
       for (i in 0..23) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(1)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
-        assertThat(response.content[i].description).isEqualTo("Repayment")
+        assertThat(response.content[i].description).isEqualTo("Payment")
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
@@ -361,12 +361,12 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
-      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance Credit")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
 
       assertThat(advanceRepayment.advanceId).isEqualTo(advance.id)
       assertThat(advanceRepayment.amount).isEqualTo(10)
       assertThat(advanceRepayment.createdBy).isEqualTo("TEST")
-      assertThat(advanceRepayment.description).isEqualTo("Repayment")
+      assertThat(advanceRepayment.description).isEqualTo("Payment")
 
       for (i in 0..9) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
@@ -419,13 +419,13 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
-      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance Credit")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
 
       for (i in 0..9) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(10)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
-        assertThat(response.content[i].description).isEqualTo("Write-off")
+        assertThat(response.content[i].description).isEqualTo("Written off")
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
@@ -479,18 +479,18 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
-      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance Credit")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
 
       assertThat(advanceWriteOff.advanceId).isEqualTo(advance.id)
       assertThat(advanceWriteOff.amount).isEqualTo(10)
       assertThat(advanceWriteOff.createdBy).isEqualTo("TEST")
-      assertThat(advanceWriteOff.description).isEqualTo("Write-off")
+      assertThat(advanceWriteOff.description).isEqualTo("Written off")
 
       for (i in 0..9) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(1)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
-        assertThat(response.content[i].description).isEqualTo("Reversal write-off")
+        assertThat(response.content[i].description).isEqualTo("Reversal written off")
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
@@ -559,13 +559,13 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(response.content[0].advanceId).isEqualTo(advance.id)
       assertThat(response.content[0].amount).isEqualTo(5)
       assertThat(response.content[0].createdBy).isEqualTo("TEST")
-      assertThat(response.content[0].description).isEqualTo("Reversal write-off")
+      assertThat(response.content[0].description).isEqualTo("Reversal written off")
 
       // Write-off
       assertThat(response.content[1].advanceId).isEqualTo(advance.id)
       assertThat(response.content[1].amount).isEqualTo(5)
       assertThat(response.content[1].createdBy).isEqualTo("TEST")
-      assertThat(response.content[1].description).isEqualTo("Write-off")
+      assertThat(response.content[1].description).isEqualTo("Written off")
 
       // Reversal of repayment
       assertThat(response.content[2].advanceId).isEqualTo(advance.id)
@@ -577,13 +577,13 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(response.content[3].advanceId).isEqualTo(advance.id)
       assertThat(response.content[3].amount).isEqualTo(10)
       assertThat(response.content[3].createdBy).isEqualTo("TEST")
-      assertThat(response.content[3].description).isEqualTo("Repayment")
+      assertThat(response.content[3].description).isEqualTo("Payment")
 
       // Initial credit to prisoner
       assertThat(response.content[4].advanceId).isEqualTo(advance.id)
       assertThat(response.content[4].amount).isEqualTo(advance.amount)
       assertThat(response.content[4].createdBy).isEqualTo("TEST")
-      assertThat(response.content[4].description).isEqualTo("Advance Credit")
+      assertThat(response.content[4].description).isEqualTo("Advance credit")
 
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)

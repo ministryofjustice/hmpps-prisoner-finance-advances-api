@@ -14,6 +14,7 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
 import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
+import java.time.Instant
 import java.util.UUID
 
 class GetAdvancesTest : IntegrationTestBase() {
@@ -228,7 +229,7 @@ class GetAdvancesTest : IntegrationTestBase() {
         prisonerParentAccountId = prisonerParentAccountId,
       )
 
-      repeat(25) { i ->
+      repeat(24) {
         integrationTestHelpers.repayAdvance(
           advanceId = advance.id,
           repaymentAmount = 1,
@@ -239,7 +240,7 @@ class GetAdvancesTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `should get no repayments for advance when there are none`() {
+    fun `should get only the credit to prisoner for advance when there no payments or write-offs`() {
       advance = integrationTestHelpers.createAdvance(
         prisonNumber = prisonNumber,
         legacyPaymentProfileId = 123,
@@ -252,6 +253,7 @@ class GetAdvancesTest : IntegrationTestBase() {
         prisonSubAccountId = prisonSubAccountId,
         prisonParentAccountId = prisonParentAccountId,
         prisonerParentAccountId = prisonerParentAccountId,
+        createdBy = "TEST",
       )
 
       val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
@@ -263,11 +265,20 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(0)
+      assertThat(response.content).hasSize(1)
 
       assertThat(response.pageNumber).isEqualTo(1)
-      assertThat(response.totalPages).isEqualTo(0)
-      assertThat(response.totalElements).isEqualTo(0)
+      assertThat(response.totalPages).isEqualTo(1)
+      assertThat(response.totalElements).isEqualTo(1)
+
+      val creditToPrisoner = response.content.first()
+      assertThat(creditToPrisoner.id).isNotNull()
+      assertThat(creditToPrisoner.advanceId).isEqualTo(advance.id)
+      assertThat(creditToPrisoner.amount).isEqualTo(advance.amount)
+      assertThat(creditToPrisoner.location).isEqualTo("LEI")
+      assertThat(creditToPrisoner.createdAt).isEqualTo(advance.createdOn)
+      assertThat(creditToPrisoner.createdBy).isEqualTo(advance.createdBy)
+      assertThat(creditToPrisoner.description).isEqualTo("Advance credit")
     }
 
     @Test
@@ -284,15 +295,299 @@ class GetAdvancesTest : IntegrationTestBase() {
         .responseBody!!
 
       assertThat(response.content).hasSize(25)
-      val firstPayment = response.content.first()
+      val advancePaymentToPrisoner = response.content.last()
 
-      assertThat(firstPayment.advanceId).isEqualTo(advance.id)
-      assertThat(firstPayment.amount).isEqualTo(1)
-      assertThat(firstPayment.createdBy).isEqualTo("TEST")
+      assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
+      assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
+      assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
 
+      for (i in 0..23) {
+        assertThat(response.content[i].advanceId).isEqualTo(advance.id)
+        assertThat(response.content[i].amount).isEqualTo(1)
+        assertThat(response.content[i].createdBy).isEqualTo("TEST")
+        assertThat(response.content[i].description).isEqualTo("Payment")
+      }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
       assertThat(response.totalElements).isEqualTo(25)
+    }
+
+    @Test
+    fun `should get all advance reversal payments for an advance`() {
+      advance = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "3333",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      integrationTestHelpers.repayAdvance(
+        advanceId = advance.id,
+        repaymentAmount = 10,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonerSubAccountId = prisonerSubAccountId,
+      )
+      repeat(10) {
+        integrationTestHelpers.repayAdvance(
+          advanceId = advance.id,
+          repaymentAmount = 1,
+          prisonSubAccountId = prisonSubAccountId,
+          prisonerSubAccountId = prisonerSubAccountId,
+          isReversal = true,
+        )
+      }
+
+      val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RO)))
+        .exchange()
+        .expectStatus()
+        .isOk
+        .expectBody<PagedResponse<AdvancePrisonerRepaymentResponse>>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.content).hasSize(12)
+      val advancePaymentToPrisoner = response.content.last()
+      val advanceRepayment = response.content[response.content.size - 2]
+
+      assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
+      assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
+      assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+
+      assertThat(advanceRepayment.advanceId).isEqualTo(advance.id)
+      assertThat(advanceRepayment.amount).isEqualTo(10)
+      assertThat(advanceRepayment.createdBy).isEqualTo("TEST")
+      assertThat(advanceRepayment.description).isEqualTo("Payment")
+
+      for (i in 0..9) {
+        assertThat(response.content[i].advanceId).isEqualTo(advance.id)
+        assertThat(response.content[i].amount).isEqualTo(1)
+        assertThat(response.content[i].createdBy).isEqualTo("TEST")
+        assertThat(response.content[i].description).isEqualTo("Reversal payment")
+      }
+      assertThat(response.pageNumber).isEqualTo(1)
+      assertThat(response.totalPages).isEqualTo(1)
+      assertThat(response.totalElements).isEqualTo(12)
+    }
+
+    @Test
+    fun `should get all advance write-offs for an advance`() {
+      advance = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "3333",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+        createdBy = "TEST",
+      )
+
+      repeat(10) {
+        integrationTestHelpers.writeOffAdvance(
+          advanceId = advance.id,
+          amount = 10,
+          writeOffTime = Instant.now(),
+        )
+      }
+
+      val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RO)))
+        .exchange()
+        .expectStatus()
+        .isOk
+        .expectBody<PagedResponse<AdvancePrisonerRepaymentResponse>>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.content).hasSize(11)
+      val advancePaymentToPrisoner = response.content.last()
+
+      assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
+      assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
+      assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+
+      for (i in 0..9) {
+        assertThat(response.content[i].advanceId).isEqualTo(advance.id)
+        assertThat(response.content[i].amount).isEqualTo(10)
+        assertThat(response.content[i].createdBy).isEqualTo("TEST")
+        assertThat(response.content[i].description).isEqualTo("Written off")
+      }
+      assertThat(response.pageNumber).isEqualTo(1)
+      assertThat(response.totalPages).isEqualTo(1)
+      assertThat(response.totalElements).isEqualTo(11)
+    }
+
+    @Test
+    fun `should get all advance reversal write-offs for an advance`() {
+      advance = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "3333",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+        createdBy = "TEST",
+      )
+      integrationTestHelpers.writeOffAdvance(
+        advanceId = advance.id,
+        amount = 10,
+        writeOffTime = Instant.now(),
+      )
+
+      repeat(10) {
+        integrationTestHelpers.writeOffAdvance(
+          advanceId = advance.id,
+          amount = 1,
+          writeOffTime = Instant.now(),
+          isReversal = true,
+        )
+      }
+
+      val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RO)))
+        .exchange()
+        .expectStatus()
+        .isOk
+        .expectBody<PagedResponse<AdvancePrisonerRepaymentResponse>>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.content).hasSize(12)
+      val advancePaymentToPrisoner = response.content.last()
+      val advanceWriteOff = response.content[response.content.size - 2]
+
+      assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
+      assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
+      assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
+      assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+
+      assertThat(advanceWriteOff.advanceId).isEqualTo(advance.id)
+      assertThat(advanceWriteOff.amount).isEqualTo(10)
+      assertThat(advanceWriteOff.createdBy).isEqualTo("TEST")
+      assertThat(advanceWriteOff.description).isEqualTo("Written off")
+
+      for (i in 0..9) {
+        assertThat(response.content[i].advanceId).isEqualTo(advance.id)
+        assertThat(response.content[i].amount).isEqualTo(1)
+        assertThat(response.content[i].createdBy).isEqualTo("TEST")
+        assertThat(response.content[i].description).isEqualTo("Reversal written off")
+      }
+      assertThat(response.pageNumber).isEqualTo(1)
+      assertThat(response.totalPages).isEqualTo(1)
+      assertThat(response.totalElements).isEqualTo(12)
+    }
+
+    @Test
+    fun `should get all repayments, write-off, payment reversal, and write-off reversal for an advance`() {
+      advance = integrationTestHelpers.createAdvance(
+        prisonNumber = prisonNumber,
+        legacyPaymentProfileId = 123,
+        legacyInformationNumber = "3333",
+        amount = 100,
+        prisonId = prisonId,
+        repaymentAmount = 5,
+        status = AdvanceStatus.ACTIVE,
+        prisonerSubAccountId = prisonerSubAccountId,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonParentAccountId = prisonParentAccountId,
+        prisonerParentAccountId = prisonerParentAccountId,
+      )
+
+      // repayment
+      integrationTestHelpers.repayAdvance(
+        advanceId = advance.id,
+        repaymentAmount = 10,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonerSubAccountId = prisonerSubAccountId,
+      )
+      // reverse repayment
+      integrationTestHelpers.repayAdvance(
+        advanceId = advance.id,
+        repaymentAmount = 10,
+        prisonSubAccountId = prisonSubAccountId,
+        prisonerSubAccountId = prisonerSubAccountId,
+        isReversal = true,
+      )
+
+      // write-off
+      integrationTestHelpers.writeOffAdvance(
+        advanceId = advance.id,
+        amount = 5,
+        writeOffTime = Instant.now(),
+      )
+
+      // reverse write-off
+      integrationTestHelpers.writeOffAdvance(
+        advanceId = advance.id,
+        amount = 5,
+        writeOffTime = Instant.now(),
+        isReversal = true,
+      )
+
+      val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
+        .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RO)))
+        .exchange()
+        .expectStatus()
+        .isOk
+        .expectBody<PagedResponse<AdvancePrisonerRepaymentResponse>>()
+        .returnResult()
+        .responseBody!!
+
+      assertThat(response.content).hasSize(5)
+
+      // Reversal of write-off
+      assertThat(response.content[0].advanceId).isEqualTo(advance.id)
+      assertThat(response.content[0].amount).isEqualTo(5)
+      assertThat(response.content[0].createdBy).isEqualTo("TEST")
+      assertThat(response.content[0].description).isEqualTo("Reversal written off")
+
+      // Write-off
+      assertThat(response.content[1].advanceId).isEqualTo(advance.id)
+      assertThat(response.content[1].amount).isEqualTo(5)
+      assertThat(response.content[1].createdBy).isEqualTo("TEST")
+      assertThat(response.content[1].description).isEqualTo("Written off")
+
+      // Reversal of repayment
+      assertThat(response.content[2].advanceId).isEqualTo(advance.id)
+      assertThat(response.content[2].amount).isEqualTo(10)
+      assertThat(response.content[2].createdBy).isEqualTo("TEST")
+      assertThat(response.content[2].description).isEqualTo("Reversal payment")
+
+      // Repayment
+      assertThat(response.content[3].advanceId).isEqualTo(advance.id)
+      assertThat(response.content[3].amount).isEqualTo(10)
+      assertThat(response.content[3].createdBy).isEqualTo("TEST")
+      assertThat(response.content[3].description).isEqualTo("Payment")
+
+      // Initial credit to prisoner
+      assertThat(response.content[4].advanceId).isEqualTo(advance.id)
+      assertThat(response.content[4].amount).isEqualTo(advance.amount)
+      assertThat(response.content[4].createdBy).isEqualTo("TEST")
+      assertThat(response.content[4].description).isEqualTo("Advance credit")
+
+      assertThat(response.pageNumber).isEqualTo(1)
+      assertThat(response.totalPages).isEqualTo(1)
+      assertThat(response.totalElements).isEqualTo(5)
     }
 
     @Test

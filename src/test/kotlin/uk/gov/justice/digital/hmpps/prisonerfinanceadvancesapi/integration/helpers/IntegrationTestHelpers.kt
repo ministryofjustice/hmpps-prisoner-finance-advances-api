@@ -83,11 +83,13 @@ class IntegrationTestHelpers(
     advanceId: UUID,
     amount: Long,
     writeOffTime: Instant = Instant.now(),
+    isReversal: Boolean = false,
   ) {
     val advanceWriteOffRequest = AdvanceWriteOffRequest(
       writeOffDateTime = writeOffTime,
       writtenOffBy = "TEST",
       writtenOffAmount = amount,
+      isReversal = isReversal,
     )
 
     webTestClient.post().uri("/advances/$advanceId/write-off")
@@ -128,6 +130,7 @@ class IntegrationTestHelpers(
     createdOn: Instant = Instant.now(),
     repaymentStartDate: Instant = Instant.now(),
     comment: String? = null,
+    createdBy: String = "TEST",
   ): AdvanceRecordResponse {
     val advanceRecordRequest = CreateAdvanceRecordRequest(
       legacyPaymentProfileId = legacyPaymentProfileId,
@@ -139,7 +142,7 @@ class IntegrationTestHelpers(
       repaymentStartDate = repaymentStartDate,
       repaymentAmount = repaymentAmount,
       reference = "REF",
-      createdBy = "USER",
+      createdBy = createdBy,
       status = status,
       comment = comment,
     )
@@ -176,7 +179,7 @@ class IntegrationTestHelpers(
     return responseBody
   }
 
-  fun repayAdvance(advanceId: UUID, repaymentAmount: Long, prisonSubAccountId: UUID, prisonerSubAccountId: UUID): AdvanceRepaymentResponse {
+  fun repayAdvance(advanceId: UUID, repaymentAmount: Long, prisonSubAccountId: UUID, prisonerSubAccountId: UUID, isReversal: Boolean = false): AdvanceRepaymentResponse {
     val request = CreateAdvanceRepaymentRequest(
       amount = repaymentAmount,
       legacyTransactionId = Random.nextLong(),
@@ -184,11 +187,12 @@ class IntegrationTestHelpers(
       createdBy = "TEST",
       description = "Test description",
       entrySequence = 2,
+      isReversal = isReversal,
     )
 
     generalLedgerApi.stubPostTransaction(
-      creditorSubAccountUuid = prisonSubAccountId.toString(),
-      debtorSubAccountUuid = prisonerSubAccountId.toString(),
+      creditorSubAccountUuid = if (isReversal) prisonerSubAccountId.toString() else prisonSubAccountId.toString(),
+      debtorSubAccountUuid = if (isReversal) prisonSubAccountId.toString() else prisonerSubAccountId.toString(),
       returnUUID = UUID.randomUUID(),
       amount = request.amount,
       legacyTransactionId = request.legacyTransactionId.toString(),

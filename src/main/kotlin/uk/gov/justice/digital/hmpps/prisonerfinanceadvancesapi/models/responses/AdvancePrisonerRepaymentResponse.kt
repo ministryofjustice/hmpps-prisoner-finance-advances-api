@@ -1,6 +1,7 @@
 package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses
 
 import io.swagger.v3.oas.annotations.media.Schema
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import java.time.Instant
 import java.util.UUID
 
@@ -18,11 +19,14 @@ class AdvancePrisonerRepaymentResponse(
   val amount: Long,
 
   @field:Schema(description = "The description of the payment type", example = "Credit Advance")
-  val description: String,
+  var description: String,
 
   @field:Schema(description = "The username that created this repayment", example = "JOHN_USER")
   val createdBy: String,
 
   @field:Schema(description = "The location of the advance", example = "LEI")
   val location: String,
+
+  @field:Schema(description = "Whether the transaction was a Credit or Debit", example = "DR")
+  val postingType: PostingType,
 )

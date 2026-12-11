@@ -2118,6 +2118,7 @@ class AdvanceRecordServiceTest {
         location = "LEI",
         id = UUID.randomUUID(),
         advanceId = advanceId,
+        postingType = PostingType.DR,
       )
 
       whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(mock())

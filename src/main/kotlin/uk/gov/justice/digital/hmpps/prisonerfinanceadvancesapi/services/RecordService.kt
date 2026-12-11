@@ -1,5 +1,6 @@
 package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.services
 
+import com.nimbusds.oauth2.sdk.util.ListUtils
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -425,6 +426,43 @@ class RecordService(
       weeklyPaymentAmount = totalActiveWeeklyPaymentAmount,
       advanceCount = allActiveAdvances.size,
     )
+  }
+
+  fun getPrisonerRepaymentsRefactor(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
+
+    val advanceRepayments = advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId)
+    val advanceWriteOffs = advanceWriteOffRepository.findByAdvanceRecordId(advanceId)
+
+    val advanceWriteOffsAsResponse = advanceWriteOffs.map {
+      AdvanceRepaymentResponse(
+        id = it.id,
+        advanceId = advanceId,
+        amount = it.amount,
+        createdAt = it.createdAt,
+        createdBy = it.createdBy,
+        legacyTransactionId = null,
+        transactionId = UUID.randomUUID(),
+        description = if (it.writeOffAccountPostingType == PostingType.DR) "Written off" else "Reversal written off",
+        entrySequence = 0
+      )
+    }
+
+    val advanceRepaymentsAsResponse = advanceRepayments.map {
+      it.toResponse(
+        legacyTransactionId = null,
+        description = if (it.prisonerPostingType == PostingType.DR) "Payment" else "Reversal payment",
+        entrySequence = 0
+      )
+    }
+
+    var allRepayments = advanceRepaymentsAsResponse + advanceWriteOffsAsResponse
+
+    allRepayments = allRepayments.sortedWith(
+      compareByDescending<AdvanceRepaymentResponse> { it.createdAt }
+        .thenByDescending { it.id },
+    ).drop(pageSize * pageNumber).take(pageSize)
+
+    return TODO("Provide the return value")
   }
 
   fun getPrisonerRepayments(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {

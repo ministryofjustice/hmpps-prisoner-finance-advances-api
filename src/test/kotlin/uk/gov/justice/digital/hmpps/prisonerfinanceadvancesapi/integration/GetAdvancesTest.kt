@@ -15,6 +15,7 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
 import uk.gov.justice.hmpps.kotlin.common.ErrorResponse
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 class GetAdvancesTest : IntegrationTestBase() {
@@ -276,7 +277,8 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(creditToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(creditToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(creditToPrisoner.location).isEqualTo("LEI")
-      assertThat(creditToPrisoner.createdAt).isEqualTo(advance.createdOn)
+      assertThat(creditToPrisoner.createdAt.truncatedTo(ChronoUnit.MILLIS))
+        .isEqualTo(advance.createdOn.truncatedTo(ChronoUnit.MILLIS))
       assertThat(creditToPrisoner.createdBy).isEqualTo(advance.createdBy)
       assertThat(creditToPrisoner.description).isEqualTo("Advance credit")
     }

@@ -1,6 +1,5 @@
 package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.services
 
-import com.nimbusds.oauth2.sdk.util.ListUtils
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
@@ -30,7 +29,6 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.PagedResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentRepository
-import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvancePaymentsAndWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceRecordRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.AdvanceWriteOffRepository
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.repositories.MigrationBalanceRepository
@@ -50,7 +48,6 @@ class RecordService(
   private val generalLedgerApiClient: GeneralLedgerApiClient,
   private val accountResolver: GeneralLedgerAccountResolver,
   private val advanceWriteOffRepository: AdvanceWriteOffRepository,
-  private val advancePaymentsAndWriteOffRepository: AdvancePaymentsAndWriteOffRepository,
   private val migrationBalanceRepository: MigrationBalanceRepository,
 ) {
   private val prisonSubAccountRefAdvances = "1502:ADV"
@@ -459,7 +456,7 @@ class RecordService(
         description = if (it.prisonerPostingType == PostingType.DR) "Payment" else "Reversal payment",
         createdBy = it.createdBy,
         location = advanceRecord.prisonID,
-        postingType = it.prisonerPostingType
+        postingType = it.prisonerPostingType,
       )
     }
 
@@ -477,33 +474,16 @@ class RecordService(
       }
     }
 
-    allRepayments = allRepayments.drop(pageSize * (pageNumber-1)).take(pageSize)
+    allRepayments = allRepayments.drop(pageSize * (pageNumber - 1)).take(pageSize)
 
-    val pageable = PageRequest.of(pageNumber-1, pageSize)
+    val pageable = PageRequest.of(pageNumber - 1, pageSize)
     val page: Page<AdvancePrisonerRepaymentResponse> = PageImpl(
-      allRepayments, pageable, allRepayments.size.toLong()
+      allRepayments,
+      pageable,
+      allRepayments.size.toLong(),
     )
 
     return page.toPageResponse { content -> content.map { it } }
-  }
-
-  // TODO: remove once refactor is complete
-  fun getPrisonerRepaymentsLegacy(advanceId: UUID, pageNumber: Int, pageSize: Int): PagedResponse<AdvancePrisonerRepaymentResponse> {
-    val zeroIndexedPage: Int = pageNumber - 1
-    val pagedRequest = PageRequest.of(
-      zeroIndexedPage,
-      pageSize,
-      AdvancePaymentsAndWriteOffRepository.prisonerRepaymentsSort,
-    )
-
-    val advance = advanceRecordRepository.getAdvanceRecordEntityById(advanceId)
-    if (advance == null) {
-      throw CustomException("No record found for id $advanceId", HttpStatus.NOT_FOUND)
-    }
-
-    return advancePaymentsAndWriteOffRepository.getPaymentsByAdvanceId(advanceId, pagedRequest).toPageResponse { content ->
-      content.map { it }
-    }
   }
 
   @Transactional(rollbackFor = [Exception::class, Error::class])

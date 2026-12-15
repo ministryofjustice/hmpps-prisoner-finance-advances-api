@@ -27,6 +27,6 @@ class AdvancePrisonerRepaymentResponse(
   @field:Schema(description = "The location of the advance", example = "LEI")
   val location: String,
 
-  @field:Schema(description = "Whether the transaction was a Credit or Debit", example = "DR")
+  @field:Schema(description = "Whether the transaction was a Credit or Debit for the prisonerAccount or the writeOff account", example = "DR")
   val postingType: PostingType,
 )

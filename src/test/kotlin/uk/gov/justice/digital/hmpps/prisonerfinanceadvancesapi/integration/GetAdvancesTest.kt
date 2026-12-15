@@ -378,13 +378,11 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
       assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
 
-
       assertThat(advanceRepayment.advanceId).isEqualTo(advance.id)
       assertThat(advanceRepayment.amount).isEqualTo(10)
       assertThat(advanceRepayment.createdBy).isEqualTo("TEST")
       assertThat(advanceRepayment.description).isEqualTo("Payment")
       assertThat(advanceRepayment.postingType).isEqualTo(PostingType.DR)
-
 
       for (i in 0..<numOfReversals) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
@@ -443,7 +441,6 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
       assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
-
 
       for (i in 0..<numOfWriteOffs) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
@@ -509,7 +506,6 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
       assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
-
 
       assertThat(advanceWriteOff.advanceId).isEqualTo(advance.id)
       assertThat(advanceWriteOff.amount).isEqualTo(10)
@@ -595,14 +591,12 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(response.content[0].description).isEqualTo("Reversal written off")
       assertThat(response.content[0].postingType).isEqualTo(PostingType.CR)
 
-
       // Write-off
       assertThat(response.content[1].advanceId).isEqualTo(advance.id)
       assertThat(response.content[1].amount).isEqualTo(5)
       assertThat(response.content[1].createdBy).isEqualTo("TEST")
       assertThat(response.content[1].description).isEqualTo("Written off")
       assertThat(response.content[1].postingType).isEqualTo(PostingType.DR)
-
 
       // Reversal of repayment
       assertThat(response.content[2].advanceId).isEqualTo(advance.id)
@@ -611,7 +605,6 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(response.content[2].description).isEqualTo("Reversal payment")
       assertThat(response.content[2].postingType).isEqualTo(PostingType.CR)
 
-
       // Repayment
       assertThat(response.content[3].advanceId).isEqualTo(advance.id)
       assertThat(response.content[3].amount).isEqualTo(10)
@@ -619,14 +612,12 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(response.content[3].description).isEqualTo("Payment")
       assertThat(response.content[3].postingType).isEqualTo(PostingType.DR)
 
-
       // Initial credit to prisoner
       assertThat(response.content[4].advanceId).isEqualTo(advance.id)
       assertThat(response.content[4].amount).isEqualTo(advance.amount)
       assertThat(response.content[4].createdBy).isEqualTo("TEST")
       assertThat(response.content[4].description).isEqualTo("Advance credit")
       assertThat(response.content[4].postingType).isEqualTo(PostingType.CR)
-
 
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)

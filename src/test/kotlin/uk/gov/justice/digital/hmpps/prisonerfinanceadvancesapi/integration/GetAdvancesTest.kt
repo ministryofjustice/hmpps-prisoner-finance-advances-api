@@ -9,6 +9,7 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.config.ROLE_PRISO
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.config.ROLE_PRISONER_FINANCE__ADVANCES__RW
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.GeneralLedgerApiExtension.Companion.generalLedgerApi
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.integration.wiremock.HmppsAuthApiExtension.Companion.hmppsAuth
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvancePrisonerRepaymentResponse
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRecordResponse
@@ -215,7 +216,7 @@ class GetAdvancesTest : IntegrationTestBase() {
 
     lateinit var advance: AdvanceRecordResponse
 
-    fun createAdvanceWithRepayments() {
+    fun createAdvanceWithRepayments(numsOfPayments: Int = 24) {
       advance = integrationTestHelpers.createAdvance(
         prisonNumber = prisonNumber,
         legacyPaymentProfileId = 123,
@@ -230,7 +231,7 @@ class GetAdvancesTest : IntegrationTestBase() {
         prisonerParentAccountId = prisonerParentAccountId,
       )
 
-      repeat(24) {
+      repeat(numsOfPayments) {
         integrationTestHelpers.repayAdvance(
           advanceId = advance.id,
           repaymentAmount = 1,
@@ -281,11 +282,13 @@ class GetAdvancesTest : IntegrationTestBase() {
         .isEqualTo(advance.createdOn.truncatedTo(ChronoUnit.MILLIS))
       assertThat(creditToPrisoner.createdBy).isEqualTo(advance.createdBy)
       assertThat(creditToPrisoner.description).isEqualTo("Advance credit")
+      assertThat(creditToPrisoner.postingType).isEqualTo(PostingType.CR)
     }
 
     @Test
     fun `should get all advance repayments for an advance`() {
-      createAdvanceWithRepayments()
+      val numsOfPayments = 24
+      createAdvanceWithRepayments(numsOfPayments)
 
       val response = webTestClient.get().uri("/advances/${advance.id}/repayments")
         .headers(setAuthorisation(roles = listOf(ROLE_PRISONER_FINANCE__ADVANCES__RO)))
@@ -296,23 +299,28 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(25)
+      // num of payments + initial Advance credit
+      val totalNumsOfPayments = numsOfPayments + 1
+      assertThat(response.content).hasSize(totalNumsOfPayments)
       val advancePaymentToPrisoner = response.content.last()
 
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+      assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
 
-      for (i in 0..23) {
+      for (i in 0..<numsOfPayments) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(1)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
         assertThat(response.content[i].description).isEqualTo("Payment")
+        assertThat(response.content[i].postingType).isEqualTo(PostingType.DR)
       }
+
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
-      assertThat(response.totalElements).isEqualTo(25)
+      assertThat(response.totalElements).isEqualTo(totalNumsOfPayments.toLong())
     }
 
     @Test
@@ -337,7 +345,9 @@ class GetAdvancesTest : IntegrationTestBase() {
         prisonSubAccountId = prisonSubAccountId,
         prisonerSubAccountId = prisonerSubAccountId,
       )
-      repeat(10) {
+
+      val numOfReversals = 10
+      repeat(numOfReversals) {
         integrationTestHelpers.repayAdvance(
           advanceId = advance.id,
           repaymentAmount = 1,
@@ -356,7 +366,9 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(12)
+      // reversals + 1 payment + 1 credit
+      val totalNumOfPayments = numOfReversals + 2
+      assertThat(response.content).hasSize(totalNumOfPayments)
       val advancePaymentToPrisoner = response.content.last()
       val advanceRepayment = response.content[response.content.size - 2]
 
@@ -364,21 +376,26 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+      assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
+
 
       assertThat(advanceRepayment.advanceId).isEqualTo(advance.id)
       assertThat(advanceRepayment.amount).isEqualTo(10)
       assertThat(advanceRepayment.createdBy).isEqualTo("TEST")
       assertThat(advanceRepayment.description).isEqualTo("Payment")
+      assertThat(advanceRepayment.postingType).isEqualTo(PostingType.DR)
 
-      for (i in 0..9) {
+
+      for (i in 0..<numOfReversals) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(1)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
         assertThat(response.content[i].description).isEqualTo("Reversal payment")
+        assertThat(response.content[i].postingType).isEqualTo(PostingType.CR)
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
-      assertThat(response.totalElements).isEqualTo(12)
+      assertThat(response.totalElements).isEqualTo(totalNumOfPayments.toLong())
     }
 
     @Test
@@ -398,7 +415,8 @@ class GetAdvancesTest : IntegrationTestBase() {
         createdBy = "TEST",
       )
 
-      repeat(10) {
+      val numOfWriteOffs = 10
+      repeat(numOfWriteOffs) {
         integrationTestHelpers.writeOffAdvance(
           advanceId = advance.id,
           amount = 10,
@@ -415,23 +433,28 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(11)
+      // writeOff + initial advance payment
+      val totalNumOfPayments = numOfWriteOffs + 1
+      assertThat(response.content).hasSize(totalNumOfPayments)
       val advancePaymentToPrisoner = response.content.last()
 
       assertThat(advancePaymentToPrisoner.advanceId).isEqualTo(advance.id)
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+      assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
 
-      for (i in 0..9) {
+
+      for (i in 0..<numOfWriteOffs) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(10)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
         assertThat(response.content[i].description).isEqualTo("Written off")
+        assertThat(response.content[i].postingType).isEqualTo(PostingType.DR)
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
-      assertThat(response.totalElements).isEqualTo(11)
+      assertThat(response.totalElements).isEqualTo(totalNumOfPayments.toLong())
     }
 
     @Test
@@ -456,7 +479,8 @@ class GetAdvancesTest : IntegrationTestBase() {
         writeOffTime = Instant.now(),
       )
 
-      repeat(10) {
+      val numsOfWriteOffReversals = 10
+      repeat(numsOfWriteOffReversals) {
         integrationTestHelpers.writeOffAdvance(
           advanceId = advance.id,
           amount = 1,
@@ -474,7 +498,9 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(12)
+      // 10 reversal write-off + 1 write-off + 1 initial advance credit
+      val totalNumOfPayments = numsOfWriteOffReversals + 2
+      assertThat(response.content).hasSize(totalNumOfPayments)
       val advancePaymentToPrisoner = response.content.last()
       val advanceWriteOff = response.content[response.content.size - 2]
 
@@ -482,21 +508,25 @@ class GetAdvancesTest : IntegrationTestBase() {
       assertThat(advancePaymentToPrisoner.amount).isEqualTo(advance.amount)
       assertThat(advancePaymentToPrisoner.createdBy).isEqualTo("TEST")
       assertThat(advancePaymentToPrisoner.description).isEqualTo("Advance credit")
+      assertThat(advancePaymentToPrisoner.postingType).isEqualTo(PostingType.CR)
+
 
       assertThat(advanceWriteOff.advanceId).isEqualTo(advance.id)
       assertThat(advanceWriteOff.amount).isEqualTo(10)
       assertThat(advanceWriteOff.createdBy).isEqualTo("TEST")
       assertThat(advanceWriteOff.description).isEqualTo("Written off")
+      assertThat(advanceWriteOff.postingType).isEqualTo(PostingType.DR)
 
-      for (i in 0..9) {
+      for (i in 0..<numsOfWriteOffReversals) {
         assertThat(response.content[i].advanceId).isEqualTo(advance.id)
         assertThat(response.content[i].amount).isEqualTo(1)
         assertThat(response.content[i].createdBy).isEqualTo("TEST")
         assertThat(response.content[i].description).isEqualTo("Reversal written off")
+        assertThat(response.content[i].postingType).isEqualTo(PostingType.CR)
       }
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
-      assertThat(response.totalElements).isEqualTo(12)
+      assertThat(response.totalElements).isEqualTo(totalNumOfPayments.toLong())
     }
 
     @Test
@@ -555,41 +585,52 @@ class GetAdvancesTest : IntegrationTestBase() {
         .returnResult()
         .responseBody!!
 
-      assertThat(response.content).hasSize(5)
+      val totalNumOfPayments = 5
+      assertThat(response.content).hasSize(totalNumOfPayments)
 
       // Reversal of write-off
       assertThat(response.content[0].advanceId).isEqualTo(advance.id)
       assertThat(response.content[0].amount).isEqualTo(5)
       assertThat(response.content[0].createdBy).isEqualTo("TEST")
       assertThat(response.content[0].description).isEqualTo("Reversal written off")
+      assertThat(response.content[0].postingType).isEqualTo(PostingType.CR)
+
 
       // Write-off
       assertThat(response.content[1].advanceId).isEqualTo(advance.id)
       assertThat(response.content[1].amount).isEqualTo(5)
       assertThat(response.content[1].createdBy).isEqualTo("TEST")
       assertThat(response.content[1].description).isEqualTo("Written off")
+      assertThat(response.content[1].postingType).isEqualTo(PostingType.DR)
+
 
       // Reversal of repayment
       assertThat(response.content[2].advanceId).isEqualTo(advance.id)
       assertThat(response.content[2].amount).isEqualTo(10)
       assertThat(response.content[2].createdBy).isEqualTo("TEST")
       assertThat(response.content[2].description).isEqualTo("Reversal payment")
+      assertThat(response.content[2].postingType).isEqualTo(PostingType.CR)
+
 
       // Repayment
       assertThat(response.content[3].advanceId).isEqualTo(advance.id)
       assertThat(response.content[3].amount).isEqualTo(10)
       assertThat(response.content[3].createdBy).isEqualTo("TEST")
       assertThat(response.content[3].description).isEqualTo("Payment")
+      assertThat(response.content[3].postingType).isEqualTo(PostingType.DR)
+
 
       // Initial credit to prisoner
       assertThat(response.content[4].advanceId).isEqualTo(advance.id)
       assertThat(response.content[4].amount).isEqualTo(advance.amount)
       assertThat(response.content[4].createdBy).isEqualTo("TEST")
       assertThat(response.content[4].description).isEqualTo("Advance credit")
+      assertThat(response.content[4].postingType).isEqualTo(PostingType.CR)
+
 
       assertThat(response.pageNumber).isEqualTo(1)
       assertThat(response.totalPages).isEqualTo(1)
-      assertThat(response.totalElements).isEqualTo(5)
+      assertThat(response.totalElements).isEqualTo(totalNumOfPayments.toLong())
     }
 
     @Test

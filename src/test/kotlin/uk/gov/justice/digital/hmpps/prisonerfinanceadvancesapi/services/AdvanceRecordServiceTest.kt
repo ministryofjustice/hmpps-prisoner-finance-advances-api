@@ -2,6 +2,7 @@ package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.services
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -12,7 +13,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.mockito.Mock
 import org.mockito.Mockito.lenient
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.KArgumentCaptor
@@ -25,8 +25,6 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.whenever
 import org.mockito.stubbing.Answer
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.data.domain.PageImpl
-import org.springframework.data.domain.Pageable
 import org.springframework.http.HttpStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.clients.GeneralLedgerApiClient
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.exceptions.CustomException
@@ -2100,63 +2098,350 @@ class AdvanceRecordServiceTest {
   @Nested
   inner class GetPrisonerRepayments {
 
-    @Test
-    fun `should call api and return paged response`() {
-      val pageCaptor = argumentCaptor<Pageable>()
+    private fun createRepaymentEntity(timestamp: Instant, postingType: PostingType = PostingType.DR, amount: Long = 1) = AdvancePaymentEntity(
+      advanceRecord = advanceEntity,
+      transactionId = UUID.randomUUID(),
+      prisonerPostingType = postingType,
+      amount = amount,
+      timestamp = timestamp,
+      createdBy = "TEST",
+      idempotencyKey = UUID.randomUUID(),
+    )
 
-      val paymentEntity = AdvancePaymentEntity(
-        advanceRecord = advanceEntity,
-        transactionId = UUID.randomUUID(),
-        prisonerPostingType = PostingType.DR,
-        amount = 1,
-        timestamp = Instant.now(),
-        createdBy = "TEST",
-        idempotencyKey = UUID.randomUUID(),
-      )
+    private fun createWriteOffEntity(timestamp: Instant, postingType: PostingType = PostingType.DR) = AdvanceWriteOffEntity(
+      advanceRecordId = advanceEntity.id,
+      createdAt = timestamp,
+      writeOffAccountPostingType = postingType,
+      amount = 234,
+      createdBy = "TEST",
+      idempotencyKey = UUID.randomUUID(),
+    )
 
-      whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(mock())
+    val advanceId = advanceEntity.id
 
-      whenever(
-        advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordIdAndPrisonerPostingType(
-          advanceRecordId = eq(advanceEntity.id),
-          prisonerPostingType = eq(PostingType.DR),
-          pageable = pageCaptor.capture(),
-        ),
-      ).thenReturn(
-        PageImpl(listOf(paymentEntity)),
-      )
+    @Nested
+    inner class Errors {
+      @Test
+      fun `should throw 404 error when advanceRecord does not exist`() {
+        val advanceId = UUID.randomUUID()
+        whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(null)
 
-      val response = advanceRecordService.getPrisonerRepayments(
-        advanceId = advanceEntity.id,
-        pageNumber = 1,
-        pageSize = 25,
-      )
+        val error = assertThrows<CustomException> {
+          advanceRecordService.getPrisonerRepayments(
+            advanceId = advanceId,
+            pageNumber = 1,
+            pageSize = 25,
+          )
+        }
 
-      assertThat(response.content).hasSize(1)
-
-      assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
-      assertThat(response.content[0].id).isEqualTo(paymentEntity.id)
-
-      val pageReq = pageCaptor.firstValue
-
-      assertThat(pageReq.pageNumber).isEqualTo(0) // zero indexed
-      assertThat(pageReq.pageSize).isEqualTo(25)
+        assertThat(error.status).isEqualTo(HttpStatus.NOT_FOUND)
+      }
     }
 
-    @Test
-    fun `should throw 404 error when advanceRecord does not exist`() {
-      val advanceId = UUID.randomUUID()
-      whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(null)
+    @Nested
+    inner class SuccessState {
+      @BeforeEach()
+      fun setup() {
+        whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
+          advanceEntity,
+        )
+      }
 
-      val error = assertThrows<CustomException> {
-        advanceRecordService.getPrisonerRepayments(
+      @Test
+      fun `should return no records when there aren't any`() {
+        val response = advanceRecordService.getPrisonerRepayments(
           advanceId = advanceId,
           pageNumber = 1,
           pageSize = 25,
         )
+
+        assertThat(response.content).hasSize(0)
+        assertThat(response.totalPages).isEqualTo(0)
+        assertThat(response.totalElements).isEqualTo(0)
       }
 
-      assertThat(error.status).isEqualTo(HttpStatus.NOT_FOUND)
+      @Test
+      fun `should return payments when there are`() {
+        val now = Instant.now()
+        val oldestPayment = createRepaymentEntity(now)
+        val newestPayment = createRepaymentEntity(now.plusSeconds(120))
+        val newerPayment = createRepaymentEntity(now.plusSeconds(60))
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(oldestPayment, newestPayment, newerPayment))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content).hasSize(3)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(3)
+
+        assertThat(response.content[0].id).isEqualTo(newestPayment.id)
+        assertThat(response.content[1].id).isEqualTo(newerPayment.id)
+        assertThat(response.content[2].id).isEqualTo(oldestPayment.id)
+
+        assertThat(response.content[0].amount).isEqualTo(newestPayment.amount)
+        assertThat(response.content[0].createdBy).isEqualTo(newestPayment.createdBy)
+        assertThat(response.content[0].description).isEqualTo("Payment")
+        assertThat(response.content[0].createdAt).isEqualTo(newestPayment.timestamp)
+        assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+        assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
+      }
+
+      @Test
+      fun `should return write-offs when there are`() {
+        val now = Instant.now()
+        val oldestWriteOff = createWriteOffEntity(now)
+        val newestWriteOff = createWriteOffEntity(now.plusSeconds(120))
+        val newerWriteOff = createWriteOffEntity(now.plusSeconds(60))
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(oldestWriteOff, newestWriteOff, newerWriteOff))
+
+        advanceWriteOffRepository.saveAllAndFlush(listOf(newerWriteOff, oldestWriteOff, newestWriteOff))
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content).hasSize(3)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(3)
+
+        assertThat(response.content[0].id).isEqualTo(newestWriteOff.id)
+        assertThat(response.content[1].id).isEqualTo(newerWriteOff.id)
+        assertThat(response.content[2].id).isEqualTo(oldestWriteOff.id)
+
+        assertThat(response.content[0].amount).isEqualTo(newestWriteOff.amount)
+        assertThat(response.content[0].createdBy).isEqualTo(newestWriteOff.createdBy)
+        assertThat(response.content[0].description).isEqualTo("Written off")
+        assertThat(response.content[0].createdAt).isEqualTo(newestWriteOff.createdAt)
+        assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+        assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
+      }
+
+      @Test
+      fun `should return both write-offs and payments ordered correctly`() {
+        val now = Instant.now()
+
+        val oldest = createRepaymentEntity(now)
+        val older = createWriteOffEntity(now.plusSeconds(60))
+        val newer = createRepaymentEntity(now.plusSeconds(120))
+        val newest = createWriteOffEntity(now.plusSeconds(180))
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(newer, oldest))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(older, newest))
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content).hasSize(4)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(4)
+
+        assertThat(response.content[0].id).isEqualTo(newest.id)
+        assertThat(response.content[1].id).isEqualTo(newer.id)
+        assertThat(response.content[2].id).isEqualTo(older.id)
+        assertThat(response.content[3].id).isEqualTo(oldest.id)
+
+        assertThat(response.content[0].amount).isEqualTo(newest.amount)
+        assertThat(response.content[0].createdBy).isEqualTo(newest.createdBy)
+        assertThat(response.content[0].description).isEqualTo("Written off")
+        assertThat(response.content[0].createdAt).isEqualTo(newest.createdAt)
+        assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+        assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
+      }
+
+      @Test
+      fun `should return fall back to order by id when they have the same timestamp`() {
+        val now = Instant.now()
+        val payment = createRepaymentEntity(now)
+        val writeOff = createWriteOffEntity(now)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(payment))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(writeOff))
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content).hasSize(2)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(2)
+
+        val lowestId = listOf(payment.id, writeOff.id).min()
+        val higherId = listOf(payment.id, writeOff.id).max()
+
+        assertThat(response.content[0].id).isEqualTo(higherId)
+        assertThat(response.content[1].id).isEqualTo(lowestId)
+      }
+
+      @Test
+      fun `should return second page`() {
+        val mockPayments = mutableListOf<AdvancePaymentEntity>()
+        repeat(11) {
+          val payment = createRepaymentEntity(Instant.now())
+          mockPayments.add(payment)
+        }
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(mockPayments)
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val secondResponse = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 2,
+          pageSize = 10,
+        )
+
+        assertThat(secondResponse.content).hasSize(1)
+        assertThat(secondResponse.totalPages).isEqualTo(2)
+        assertThat(secondResponse.totalElements).isEqualTo(11)
+      }
+
+      @ParameterizedTest
+      @CsvSource(
+        "DR, Written off",
+        "CR, Reversal written off",
+      )
+      fun `Should return correct write-off description`(postingType: PostingType, expectedDescription: String) {
+        val now = Instant.now()
+        val writeOff = createWriteOffEntity(now, postingType)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(writeOff))
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content).hasSize(1)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(1)
+
+        assertThat(response.content[0].id).isEqualTo(writeOff.id)
+
+        assertThat(response.content[0].amount).isEqualTo(writeOff.amount)
+        assertThat(response.content[0].createdBy).isEqualTo(writeOff.createdBy)
+        assertThat(response.content[0].description).isEqualTo(expectedDescription)
+        assertThat(response.content[0].createdAt).isEqualTo(writeOff.createdAt)
+        assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+        assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
+      }
+
+      @Test
+      fun `should return correct advance credit to prisoner description when the advance is not a migration`() {
+        val now = Instant.now()
+        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(firstCreditToPrisoner))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content[0].description).isEqualTo("Advance credit")
+      }
+
+      @Disabled("This will be addressed by a follow up PR when we will migrate this data into the advancePayemnts table")
+      fun `should return correct advance reversal to prisoner description when the advance is a migration`() {
+        val now = Instant.now()
+        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(firstCreditToPrisoner))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content[0].description).isEqualTo("Reversal payment")
+      }
+
+      @Test
+      fun `should return correct advance reversal to prisoner description in between payments`() {
+        val now = Instant.now()
+        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+        val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.CR, advanceEntity.amount)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(firstCreditToPrisoner, reversalToPrisoner))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content[0].description).isEqualTo("Reversal payment")
+        assertThat(response.content[1].description).isEqualTo("Advance credit")
+      }
+
+      @Test
+      fun `should return correct advance repayments to prisoner description in between payments`() {
+        val now = Instant.now()
+        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+        val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.DR, advanceEntity.amount)
+
+        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
+          .thenReturn(listOf(firstCreditToPrisoner, reversalToPrisoner))
+
+        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
+          .thenReturn(emptyList())
+
+        val response = advanceRecordService.getPrisonerRepayments(
+          advanceId = advanceId,
+          pageNumber = 1,
+          pageSize = 25,
+        )
+
+        assertThat(response.content[0].description).isEqualTo("Payment")
+        assertThat(response.content[1].description).isEqualTo("Advance credit")
+      }
     }
   }
 

@@ -340,10 +340,10 @@ class RecordService(
           timestamp = repaymentRequest.createdAt,
           createdBy = repaymentRequest.createdBy,
           idempotencyKey = idempotencyKey,
-          paymentType = if (repaymentRequest.prisonerPostingType == PostingType.DR) {
-            AdvancePaymentType.REPAYMENT
-          } else {
+          paymentType = if (repaymentRequest.isReversal) {
             AdvancePaymentType.REVERSAL_PAYMENT
+          } else {
+            AdvancePaymentType.REPAYMENT
           },
         ),
       ).advancePayment

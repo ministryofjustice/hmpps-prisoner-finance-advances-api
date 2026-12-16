@@ -2,7 +2,6 @@ package uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.services
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -33,6 +32,7 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.A
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvancePaymentEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceWriteOffEntity
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvancePaymentType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.CreatePostingRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.CreateTransactionRequest
@@ -164,6 +164,7 @@ class AdvanceRecordServiceTest {
       timestamp = request.createdOn,
       createdBy = request.createdBy,
       idempotencyKey = idempotencyKey,
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     @Nested
@@ -172,6 +173,7 @@ class AdvanceRecordServiceTest {
       val prisonerSubAccount = UUID.randomUUID()
 
       val glTransactionRequestCaptor = argumentCaptor<CreateTransactionRequest>()
+      val paymentEntityCaptor = argumentCaptor<AdvancePaymentEntity>()
 
       @BeforeEach
       fun setup() {
@@ -217,7 +219,7 @@ class AdvanceRecordServiceTest {
         ).thenReturn(advanceEntity)
 
         whenever(
-          advancePaymentRepository.saveAndFlush(any<AdvancePaymentEntity>()),
+          advancePaymentRepository.saveAndFlush(paymentEntityCaptor.capture()),
         ).thenReturn(advancePaymentEntity)
 
         advanceRecordResponse = advanceRecordService.createAdvanceRecord(
@@ -274,6 +276,11 @@ class AdvanceRecordServiceTest {
         assertThat(advanceRecordResponse.legacyPaymentProfileId).isEqualTo(request.legacyPaymentProfileId)
         assertThat(advanceRecordResponse.repaymentAmount).isEqualTo(request.repaymentAmount)
         assertThat(advanceRecordResponse.repaymentStartDate).isEqualTo(request.repaymentStartDate)
+
+        val paymentEntitySaved = paymentEntityCaptor.firstValue
+        assertThat(paymentEntitySaved.amount).isEqualTo(request.amount)
+        assertThat(paymentEntitySaved.prisonerPostingType).isEqualTo(PostingType.CR)
+        assertThat(paymentEntitySaved.paymentType).isEqualTo(AdvancePaymentType.INITIAL_PAYMENT)
       }
     }
 
@@ -448,6 +455,17 @@ class AdvanceRecordServiceTest {
       description = "Test description",
       entrySequence = 2,
     )
+
+    val advancePaymentRefundRequest = CreateAdvanceRepaymentRequest(
+      amount = 11,
+      legacyTransactionId = 123,
+      createdAt = Instant.now(),
+      createdBy = "TEST",
+      description = "Test description",
+      entrySequence = 2,
+      isReversal = true,
+    )
+
     val prisonID = "LEI"
     val prisonNumber = "A123DX"
     val advanceAmount = 10000L
@@ -489,6 +507,7 @@ class AdvanceRecordServiceTest {
       timestamp = Instant.now(),
       createdBy = "TEST",
       idempotencyKey = UUID.randomUUID(),
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     @Nested
@@ -540,6 +559,7 @@ class AdvanceRecordServiceTest {
           advanceId = advanceId,
           idempotencyKey = idempotencyKey,
         )
+
         val glRequest = transactionToGl.firstValue
 
         assertThat(glRequest.reference).isEqualTo("")
@@ -583,12 +603,57 @@ class AdvanceRecordServiceTest {
 
         assertThat(advanceRepaymentResponse.id).isEqualTo(savedAdvanceRepayment.id)
         assertThat(savedAdvanceRepayment.prisonerPostingType).isEqualTo(PostingType.DR)
+        assertThat(savedAdvanceRepayment.paymentType).isEqualTo(AdvancePaymentType.REPAYMENT)
 
         assertThat(advanceRepaymentResponse.advanceId).isEqualTo(advanceId)
         assertThat(advanceRepaymentResponse.legacyTransactionId).isEqualTo(advanceRepaymentRequest.legacyTransactionId)
         assertThat(advanceRepaymentResponse.amount).isEqualTo(advanceRepaymentRequest.amount)
         assertThat(advanceRepaymentResponse.createdAt).isEqualTo(advanceRepaymentRequest.createdAt)
         assertThat(advanceRepaymentResponse.createdBy).isEqualTo(advanceRepaymentRequest.createdBy)
+        assertThat(advanceRepaymentResponse.transactionId).isEqualTo(glTransactionId)
+      }
+
+      @Test
+      fun `should save the advance refund payment to the repository`() {
+        whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceId) }.thenReturn(
+          advanceEntity,
+        )
+
+        val payment = AdvancePaymentEntity(
+          advanceRecord = advanceEntity,
+          transactionId = UUID.randomUUID(),
+          prisonerPostingType = PostingType.DR,
+          paymentType = AdvancePaymentType.REPAYMENT,
+          amount = 11,
+          timestamp = Instant.now(),
+          createdBy = "TEST",
+          idempotencyKey = UUID.randomUUID(),
+        )
+
+        whenever(
+          advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceEntity.id),
+        ).thenReturn(listOf(advancePaymentToPrisonerEntity, payment))
+
+        advanceRepaymentResponse = advanceRecordService.repayAdvance(
+          repaymentRequest = advancePaymentRefundRequest,
+          advanceId = advanceId,
+          idempotencyKey = idempotencyKey,
+        )
+        val savedAdvanceRepayment = savedPaymentEntity.firstValue
+        verify(
+          advancePaymentRepository,
+          times(1),
+        ).saveAndFlush(any<AdvancePaymentEntity>())
+
+        assertThat(advanceRepaymentResponse.id).isEqualTo(savedAdvanceRepayment.id)
+        assertThat(savedAdvanceRepayment.prisonerPostingType).isEqualTo(PostingType.CR)
+        assertThat(savedAdvanceRepayment.paymentType).isEqualTo(AdvancePaymentType.REVERSAL_PAYMENT)
+
+        assertThat(advanceRepaymentResponse.advanceId).isEqualTo(advanceId)
+        assertThat(advanceRepaymentResponse.legacyTransactionId).isEqualTo(advancePaymentRefundRequest.legacyTransactionId)
+        assertThat(advanceRepaymentResponse.amount).isEqualTo(advancePaymentRefundRequest.amount)
+        assertThat(advanceRepaymentResponse.createdAt).isEqualTo(advancePaymentRefundRequest.createdAt)
+        assertThat(advanceRepaymentResponse.createdBy).isEqualTo(advancePaymentRefundRequest.createdBy)
         assertThat(advanceRepaymentResponse.transactionId).isEqualTo(glTransactionId)
       }
 
@@ -605,6 +670,7 @@ class AdvanceRecordServiceTest {
           timestamp = Instant.now(),
           createdBy = "TEST",
           idempotencyKey = UUID.randomUUID(),
+          paymentType = AdvancePaymentType.REPAYMENT,
         )
 
         whenever(
@@ -656,6 +722,7 @@ class AdvanceRecordServiceTest {
           timestamp = Instant.now(),
           createdBy = "TEST",
           idempotencyKey = idempotencyKey,
+          paymentType = AdvancePaymentType.REPAYMENT,
         )
 
         whenever(
@@ -708,6 +775,7 @@ class AdvanceRecordServiceTest {
           timestamp = Instant.now(),
           createdBy = "TEST",
           idempotencyKey = UUID.randomUUID(),
+          paymentType = AdvancePaymentType.INITIAL_PAYMENT,
         )
 
         val advancePaymentDebitToPrisonerOne = AdvancePaymentEntity(
@@ -718,6 +786,7 @@ class AdvanceRecordServiceTest {
           timestamp = Instant.now(),
           createdBy = "TEST",
           idempotencyKey = UUID.randomUUID(),
+          paymentType = AdvancePaymentType.REPAYMENT,
         )
 
         val advanceWriteOff = AdvanceWriteOffEntity(
@@ -834,6 +903,7 @@ class AdvanceRecordServiceTest {
           timestamp = advanceRepaymentRequest.createdAt,
           createdBy = advanceRepaymentRequest.createdBy,
           idempotencyKey = UUID.randomUUID(),
+          paymentType = AdvancePaymentType.REPAYMENT,
         )
 
         whenever(advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId))
@@ -1042,6 +1112,7 @@ class AdvanceRecordServiceTest {
           timestamp = Instant.now(),
           createdBy = "TEST",
           idempotencyKey = idempotencyKey,
+          paymentType = AdvancePaymentType.REPAYMENT,
         )
 
         whenever { advanceRecordRepository.getAdvanceRecordEntityById(advanceEntity.id) }.thenReturn(advanceEntity)
@@ -1096,6 +1167,7 @@ class AdvanceRecordServiceTest {
       timestamp = Instant.now(),
       createdBy = "TEST",
       idempotencyKey = idempotencyKey,
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     val today: Instant = Instant.now()
@@ -1122,6 +1194,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentDebitToPrisonerTwo = AdvancePaymentEntity(
@@ -1132,6 +1205,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1153,6 +1227,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentDebitToPrisonerTwo = AdvancePaymentEntity(
@@ -1163,6 +1238,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1217,6 +1293,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val writeOffOne = AdvanceWriteOffEntity(
@@ -1287,6 +1364,7 @@ class AdvanceRecordServiceTest {
         prisonerPostingType = PostingType.DR,
         createdBy = "",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1354,6 +1432,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentRefundToPrisoner = AdvancePaymentEntity(
@@ -1364,6 +1443,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = idempotencyKey,
+        paymentType = AdvancePaymentType.REVERSAL_PAYMENT,
       )
 
       whenever(
@@ -1439,6 +1519,7 @@ class AdvanceRecordServiceTest {
       timestamp = Instant.now(),
       createdBy = "TEST",
       idempotencyKey = UUID.randomUUID(),
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     @Test
@@ -1460,6 +1541,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentDebitToPrisonerTwo = AdvancePaymentEntity(
@@ -1470,6 +1552,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1498,6 +1581,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentDebitToPrisonerTwo = AdvancePaymentEntity(
@@ -1508,6 +1592,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1537,6 +1622,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       val advancePaymentDebitToPrisonerTwo = AdvancePaymentEntity(
@@ -1547,6 +1633,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -1642,6 +1729,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
       )
 
       whenever(
@@ -1715,6 +1803,7 @@ class AdvanceRecordServiceTest {
       timestamp = Instant.now(),
       createdBy = "TEST",
       idempotencyKey = UUID.randomUUID(),
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     val advancePaymentDebitToPrisoner = AdvancePaymentEntity(
@@ -1725,6 +1814,7 @@ class AdvanceRecordServiceTest {
       timestamp = Instant.now(),
       createdBy = "TEST",
       idempotencyKey = UUID.randomUUID(),
+      paymentType = AdvancePaymentType.REPAYMENT,
     )
 
     @BeforeEach
@@ -1826,6 +1916,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
       )
 
       val advancePaymentDebitToPrisonerOne = AdvancePaymentEntity(
@@ -1836,6 +1927,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(advanceWriteOffRepository.findByAdvanceRecordId(advanceEntity.id)).thenReturn(emptyList())
@@ -1877,6 +1969,8 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
+
       )
 
       whenever(
@@ -1949,6 +2043,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
       )
 
       whenever(
@@ -1982,6 +2077,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
       )
 
       val advancePaymentDebitToPrisonerOne = AdvancePaymentEntity(
@@ -1992,6 +2088,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.REPAYMENT,
       )
 
       whenever(
@@ -2026,6 +2123,7 @@ class AdvanceRecordServiceTest {
         timestamp = Instant.now(),
         createdBy = "TEST",
         idempotencyKey = UUID.randomUUID(),
+        paymentType = AdvancePaymentType.INITIAL_PAYMENT,
       )
 
       whenever(
@@ -2098,7 +2196,12 @@ class AdvanceRecordServiceTest {
   @Nested
   inner class GetPrisonerRepayments {
 
-    private fun createRepaymentEntity(timestamp: Instant, postingType: PostingType = PostingType.DR, amount: Long = 1) = AdvancePaymentEntity(
+    private fun createRepaymentEntity(
+      timestamp: Instant,
+      postingType: PostingType = PostingType.DR,
+      amount: Long = 1,
+      paymentType: AdvancePaymentType = AdvancePaymentType.REPAYMENT,
+    ) = AdvancePaymentEntity(
       advanceRecord = advanceEntity,
       transactionId = UUID.randomUUID(),
       prisonerPostingType = postingType,
@@ -2106,6 +2209,7 @@ class AdvanceRecordServiceTest {
       timestamp = timestamp,
       createdBy = "TEST",
       idempotencyKey = UUID.randomUUID(),
+      paymentType = paymentType,
     )
 
     private fun createWriteOffEntity(timestamp: Instant, postingType: PostingType = PostingType.DR) = AdvanceWriteOffEntity(
@@ -2359,13 +2463,18 @@ class AdvanceRecordServiceTest {
         assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
       }
 
-      @Test
-      fun `should return correct advance credit to prisoner description when the advance is not a migration`() {
+      @ParameterizedTest
+      @CsvSource(
+        "INITIAL_PAYMENT, DR, Advance credit",
+        "REPAYMENT, CR, Payment",
+        "REVERSAL_PAYMENT, CR, Reversal payment",
+      )
+      fun `Should return correct payment description`(paymentType: AdvancePaymentType, postingType: PostingType, expectedDescription: String) {
         val now = Instant.now()
-        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+        val payment = createRepaymentEntity(now, postingType, 10, paymentType)
 
         whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
-          .thenReturn(listOf(firstCreditToPrisoner))
+          .thenReturn(listOf(payment))
 
         whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
           .thenReturn(emptyList())
@@ -2376,71 +2485,18 @@ class AdvanceRecordServiceTest {
           pageSize = 25,
         )
 
-        assertThat(response.content[0].description).isEqualTo("Advance credit")
-      }
+        assertThat(response.content).hasSize(1)
+        assertThat(response.totalPages).isEqualTo(1)
+        assertThat(response.totalElements).isEqualTo(1)
 
-      @Disabled("This will be addressed by a follow up PR when we will migrate this data into the advancePayemnts table")
-      fun `should return correct advance reversal to prisoner description when the advance is a migration`() {
-        val now = Instant.now()
-        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
+        assertThat(response.content[0].id).isEqualTo(payment.id)
 
-        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
-          .thenReturn(listOf(firstCreditToPrisoner))
-
-        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
-          .thenReturn(emptyList())
-
-        val response = advanceRecordService.getPrisonerRepayments(
-          advanceId = advanceId,
-          pageNumber = 1,
-          pageSize = 25,
-        )
-
-        assertThat(response.content[0].description).isEqualTo("Reversal payment")
-      }
-
-      @Test
-      fun `should return correct advance reversal to prisoner description in between payments`() {
-        val now = Instant.now()
-        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
-        val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.CR, advanceEntity.amount)
-
-        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
-          .thenReturn(listOf(firstCreditToPrisoner, reversalToPrisoner))
-
-        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
-          .thenReturn(emptyList())
-
-        val response = advanceRecordService.getPrisonerRepayments(
-          advanceId = advanceId,
-          pageNumber = 1,
-          pageSize = 25,
-        )
-
-        assertThat(response.content[0].description).isEqualTo("Reversal payment")
-        assertThat(response.content[1].description).isEqualTo("Advance credit")
-      }
-
-      @Test
-      fun `should return correct advance repayments to prisoner description in between payments`() {
-        val now = Instant.now()
-        val firstCreditToPrisoner = createRepaymentEntity(now, PostingType.CR, advanceEntity.amount)
-        val reversalToPrisoner = createRepaymentEntity(now.plusSeconds(10), PostingType.DR, advanceEntity.amount)
-
-        whenever { advancePaymentRepository.findAdvancePaymentEntitiesByAdvanceRecordId(advanceId) }
-          .thenReturn(listOf(firstCreditToPrisoner, reversalToPrisoner))
-
-        whenever { advanceWriteOffRepository.findByAdvanceRecordId(advanceId) }
-          .thenReturn(emptyList())
-
-        val response = advanceRecordService.getPrisonerRepayments(
-          advanceId = advanceId,
-          pageNumber = 1,
-          pageSize = 25,
-        )
-
-        assertThat(response.content[0].description).isEqualTo("Payment")
-        assertThat(response.content[1].description).isEqualTo("Advance credit")
+        assertThat(response.content[0].amount).isEqualTo(payment.amount)
+        assertThat(response.content[0].createdBy).isEqualTo(payment.createdBy)
+        assertThat(response.content[0].createdAt).isEqualTo(payment.timestamp)
+        assertThat(response.content[0].location).isEqualTo(advanceEntity.prisonID)
+        assertThat(response.content[0].advanceId).isEqualTo(advanceEntity.id)
+        assertThat(response.content[0].description).isEqualTo(expectedDescription)
       }
     }
   }

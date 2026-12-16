@@ -14,7 +14,9 @@ import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingTyp
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvancePaymentEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceRecordEntity
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.entities.AdvanceWriteOffEntity
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvancePaymentType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvanceStatus
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.toDescription
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.CreatePostingRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.generalledger.CreateTransactionRequest
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.request.AdvanceMigrationRequest
@@ -154,6 +156,7 @@ class RecordService(
       timestamp = advanceRecordEntity.createdOn,
       createdBy = advanceRecordEntity.createdBy,
       idempotencyKey = idempotencyKey,
+      paymentType = AdvancePaymentType.INITIAL_PAYMENT,
     )
 
     lateinit var advance: AdvanceRecordEntity
@@ -337,6 +340,11 @@ class RecordService(
           timestamp = repaymentRequest.createdAt,
           createdBy = repaymentRequest.createdBy,
           idempotencyKey = idempotencyKey,
+          paymentType = if (repaymentRequest.isReversal) {
+            AdvancePaymentType.REVERSAL_PAYMENT
+          } else {
+            AdvancePaymentType.REPAYMENT
+          },
         ),
       ).advancePayment
     } catch (e: DataIntegrityViolationException) {
@@ -452,7 +460,7 @@ class RecordService(
         advanceId = advanceId,
         createdAt = it.timestamp,
         amount = it.amount,
-        description = if (it.prisonerPostingType == PostingType.DR) "Payment" else "Reversal payment",
+        description = it.paymentType.toDescription(),
         createdBy = it.createdBy,
         location = advanceRecord.prisonID,
         postingType = it.prisonerPostingType,
@@ -465,13 +473,6 @@ class RecordService(
       compareByDescending<AdvancePrisonerRepaymentResponse> { it.createdAt }
         .thenByDescending { it.id },
     )
-
-    if (allRepayments.isNotEmpty()) {
-      val firstRepayment = allRepayments.lastOrNull()
-      if (firstRepayment != null && firstRepayment.postingType == PostingType.CR && firstRepayment.amount == advanceRecord.amount) {
-        firstRepayment.description = "Advance credit"
-      }
-    }
 
     allRepayments = allRepayments.drop(pageSize * (pageNumber - 1)).take(pageSize)
 

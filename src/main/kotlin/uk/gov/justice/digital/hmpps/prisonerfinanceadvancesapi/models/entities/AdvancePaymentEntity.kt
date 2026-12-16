@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.PostingType
+import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.enums.AdvancePaymentType
 import uk.gov.justice.digital.hmpps.prisonerfinanceadvancesapi.models.responses.AdvanceRepaymentResponse
 import java.time.Instant
 import java.util.UUID
@@ -38,6 +39,10 @@ class AdvancePaymentEntity(
   @Enumerated(EnumType.STRING)
   @Column(name = "posting_type", nullable = false, unique = false)
   var prisonerPostingType: PostingType,
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "payment_type", nullable = false, unique = false)
+  var paymentType: AdvancePaymentType,
 
   @Column(name = "amount", nullable = false, unique = false)
   var amount: Long,
